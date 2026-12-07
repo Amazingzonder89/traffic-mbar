@@ -3,6 +3,24 @@ export type L10n<T = string> = { ru: T; en: T; vi?: T };
 export type Direction = "up" | "down" | "flat";
 
 export interface Driver { key: string; kind: "holiday" | "season" | "trend"; pct: number; label_ru: string; label_en: string }
+export interface SignalDriver { key: string; kind: "signal"; family: "search" | "temp" | "fx" | "tone" | "holiday" | "events" | "rain";
+  market: string | null; pct: number; label_ru: string; label_en: string }
+export interface MarketEvent { id: number; date: string; type: string; impact: number; weight: number; title: L10n; summary: L10n; demo: boolean;
+  market?: string; market_name?: L10n }
+export interface MarketItem {
+  code: string; name: L10n; mix_pct: number; outlook_pct: Record<"7" | "30" | "90", number>; parts_30: Record<string, number>;
+  signals: {
+    search: { yoy_pct: number | null; accel_pct: number | null; term: string | null; engine: string | null; spark: number[]; demo: boolean };
+    temp: { anom_c: number | null; vs_ly_c: number | null; places: string[]; demo: boolean };
+    fx: { yoy_pct: number | null; ccy: string; demo: boolean };
+    tone: { delta: number | null; demo: boolean };
+    holiday: { delta_share: number };
+  };
+  events: MarketEvent[];
+}
+export interface Markets { intl_share: number; mix_source: "official" | "flights" | "national"; items: MarketItem[];
+  fit: { n: number; r2: number | null; prior_weight: number; beta: Record<string, number> } }
+export interface Risk { level: "low" | "medium" | "high"; score: number; items: MarketEvent[]; tone_drops: { market: string; name: L10n; delta: number }[] }
 export interface ChartPoint { t: string; actual?: number | null; forecast?: number | null; lo80?: number | null; hi80?: number | null;
   lo95?: number | null; hi95?: number | null; last_year?: number | null; partial?: boolean }
 export interface Horizon {
@@ -11,10 +29,12 @@ export interface Horizon {
   direction: Direction; verdict: L10n; drivers: Driver[];
   reliability: { mape: number | null; low: boolean; threshold: number; calibrated: boolean };
   summary: L10n; recommendations: L10n<string[]>; text_kind: "template" | "llm";
+  baseline_point?: number; signal_adjustment?: { pct: number; intl_pct: number; rain_pct: number };
+  signal_drivers?: SignalDriver[];
   chart: { granularity: "day" | "week"; unit: "per_day" | "per_day_avg"; today: string; points: ChartPoint[] };
 }
 export interface SourceInfo { id: string; name: string; kind: string; demo: boolean; updated_at: string | null; error: boolean }
-export interface NewsItem { id: number; date: string; type: "visa" | "flights" | "festival" | "weather" | "macro"; impact: number;
+export interface NewsItem { id: number; date: string; type: "visa" | "flights" | "festival" | "weather" | "macro" | "politics"; impact: number;
   title: L10n; summary: L10n; url: string; source: string; demo: boolean }
 export interface MonthRow { period: string; international: number; domestic: number; total: number; estimate: boolean }
 export interface HeatCell { v: number; dev: number | null; est: boolean }
@@ -32,6 +52,7 @@ export interface Report {
   flights?: { daily: { t: string; flights: number }[]; by_country_30d: { code: string; name: L10n; flights: number; share: number }[];
     totals: Record<"7" | "30" | "90", { flights: number; yoy_pct: number | null }>; international_share_30d: number; updated_to: string } | null;
   news: NewsItem[];
+  markets?: Markets; risk?: Risk;
   top_cities?: { iata: string; name: L10n; tier: string; last_12m: number; yoy_pct: number | null; spark: number[]; estimate: boolean }[];
 }
 export interface CityIndexRow { iata: string; name: L10n; province: string; lat: number; lon: number; tier: "full" | "partial";

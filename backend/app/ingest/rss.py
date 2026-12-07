@@ -19,9 +19,13 @@ FEEDS = {
     "vnexpress": "https://vnexpress.net/rss/du-lich.rss",
     "tuoitre": "https://tuoitre.vn/rss/du-lich.rss",
     "vietnamplus": "https://www.vietnamplus.vn/rss/du-lich-301.rss",
+    # source markets (verify URLs on the server; dead feeds are skipped and logged)
+    "ator": "https://www.atorus.ru/rss.xml",  # Russian outbound tourism (АТОР)
+    "yonhap_en": "https://en.yna.co.kr/RSS/news.xml",  # Korea: policy, airlines, consumer sentiment
 }
 KEYWORDS = ("du lịch", "du khách", "khách quốc tế", "đường bay", "chuyến bay", "visa", "thị thực", "lễ hội",
-            "bão", "sân bay", "tourism", "tourist", "flight", "festival")
+            "bão", "sân bay", "tourism", "tourist", "flight", "festival",
+            "вьетнам", "нячанг", "фукуок", "чартер", "vietnam", "nha trang", "da nang", "airline")
 
 
 def collect() -> int:

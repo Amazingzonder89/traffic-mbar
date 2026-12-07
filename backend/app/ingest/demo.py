@@ -200,3 +200,94 @@ DEMO_NEWS = [
 
 def now_utc() -> datetime:
     return datetime.utcnow()
+
+
+# ── Demo signal layer ──────────────────────────────────
+# A hidden "truth": each market's arrivals respond to home weather, the FX rate, news tone and
+# calendar; search interest leads arrivals by ~6 weeks. The model must rediscover this from the
+# generated series — which is how we check the pipeline end to end without live keys.
+MARKET_BASE_2019 = {"CN": 5.8e6, "KR": 4.3e6, "RU": 0.65e6, "KZ": 0.05e6, "JP": 0.95e6, "TW": 0.93e6}  # demo, per year
+MARKET_SEASON = {
+    "RU": [1.5, 1.45, 1.3, 1.0, .75, .65, .7, .75, .7, .9, 1.15, 1.45],
+    "KZ": [1.35, 1.3, 1.25, 1.0, .8, .75, .8, .85, .75, .9, 1.05, 1.4],
+    "KR": [1.25, 1.1, .95, .95, .9, .95, 1.1, 1.15, .9, .95, .9, 1.0],
+    "CN": [1.1, 1.25, .95, .9, .85, .9, 1.05, 1.1, .85, 1.05, .9, .95],
+    "JP": [.95, .9, 1.25, .95, .85, .8, .9, 1.25, 1.05, .95, .95, 1.1],
+    "TW": [1.15, 1.2, .9, .95, .9, .95, 1.05, 1.0, .9, .95, .95, 1.05],
+}
+# market-specific post-2023 path (demo; directions follow 2026 reporting: RU strong growth, KR softening late 2026)
+MARKET_PATH = {
+    "RU": [("2023-01-01", .45), ("2024-12-31", .9), ("2025-12-31", 1.6), ("2026-12-31", 3.6)],
+    "KR": [("2023-01-01", .55), ("2024-12-31", 1.05), ("2025-12-31", 1.08), ("2026-06-30", 1.02), ("2026-12-31", .9)],
+    "CN": [("2023-01-01", .1), ("2023-12-31", .3), ("2024-12-31", .65), ("2025-12-31", .85), ("2026-12-31", .86)],
+    "KZ": [("2023-01-01", .8), ("2024-12-31", 3.0), ("2025-12-31", 5.0), ("2026-12-31", 7.0)],
+    "JP": [("2023-01-01", .35), ("2024-12-31", .75), ("2025-12-31", .85), ("2026-12-31", .8)],
+    "TW": [("2023-01-01", .45), ("2024-12-31", .95), ("2025-12-31", 1.15), ("2026-12-31", 1.25)],
+}
+TRUE_BETA = {"temp": -0.012, "fx": 0.45, "tone": 0.04, "holiday": 0.35}
+
+
+def _path(m: str, d: date) -> float:
+    pts = MARKET_PATH[m]
+    if d < date.fromisoformat(pts[0][0]):
+        ri, _ = recovery(d)
+        return ri
+    t = [date.fromisoformat(a).toordinal() for a, _ in pts]
+    return float(np.interp(d.toordinal(), t, [v for _, v in pts]))
+
+
+def demo_signals(start: date, end: date, seed: int = 5):
+    """Yields (key, day, value, is_forecast) for weather, FX, tone; returns market daily truth + search."""
+    from .markets import MARKETS, ORIGIN_HOLIDAYS, SEARCH_TERMS
+    rng = np.random.default_rng(seed)
+    days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+    fc_end = end + timedelta(days=16)
+    fc_days = [end + timedelta(days=i) for i in range(1, 17)]
+    out_rows: list[tuple[str, date, float, bool]] = []
+    truth: dict[str, dict[date, float]] = {}
+    for m in MARKETS:
+        # weather anomaly: AR(1), °C
+        a, temp = 0.0, {}
+        for d in days + fc_days:
+            a = 0.93 * a + rng.normal(0, 1.1)
+            temp[d] = a
+        # FX: VND per unit, random walk with regime drift (RUB weak 2022, firm 2025–26)
+        base_fx = {"RU": 300, "KR": 18, "CN": 3400, "KZ": 52, "JP": 170, "TW": 760}[m]
+        lf, fx = 0.0, {}
+        for d in days:
+            drift = {"RU": (-0.0012 if d.year == 2022 else 0.0004 if d.year >= 2025 else 0.0)}.get(m, -0.00005 if m in ("KR", "JP") and d.year == 2026 else 0.0)
+            lf += drift + rng.normal(0, 0.006)
+            fx[d] = base_fx * np.exp(lf)
+        # news tone about Vietnam in home media; shocks
+        tone, t0 = {}, 0.0
+        for d in days:
+            t0 = 0.9 * t0 + rng.normal(0, 0.25)
+            tone[d] = 0.6 + t0 + (-1.6 if m == "KR" and date(2026, 9, 1) <= d <= date(2026, 11, 20) else 0.0)
+        hol = {d for y in range(start.year, fc_end.year + 2) for a_, b_ in ORIGIN_HOLIDAYS[m](y)
+               for d in (a_ + timedelta(days=i) for i in range((b_ - a_).days + 1))}
+        # truth: daily arrivals
+        yr = MARKET_BASE_2019[m] / 365
+        tr = {}
+        fxs = np.array([fx[d] for d in days])
+        for i, d in enumerate(days):
+            fx_yoy = np.log(fxs[i] / fxs[i - 365]) if i >= 365 else 0.0
+            tmean = np.mean([temp[days[j]] for j in range(max(0, i - 21), i + 1)])
+            tn = np.mean([tone[days[j]] for j in range(max(0, i - 45), i)]) - 0.6 if i else 0.0
+            eff = TRUE_BETA["temp"] * tmean + TRUE_BETA["fx"] * fx_yoy + TRUE_BETA["tone"] * tn + TRUE_BETA["holiday"] * (d in hol)
+            tr[d] = yr * MARKET_SEASON[m][d.month - 1] * _path(m, d) * np.exp(eff + rng.normal(0, 0.05))
+        truth[m] = tr
+        out_rows += [(f"wx:{m}:temp_anom", d, temp[d], False) for d in days]
+        out_rows += [(f"wx:{m}:temp_anom", d, temp[d] + rng.normal(0, 0.5), True) for d in fc_days]
+        out_rows += [(f"fx:{m}", d, fx[d], False) for d in days]
+        out_rows += [(f"news:{m}:tone", d, tone[d], False) for d in days if d >= end - timedelta(days=400)]
+        # search: weekly index that leads arrivals by ~6 weeks
+        if MARKETS[m]["search"]:
+            for iata in SEARCH_TERMS[MARKETS[m]["search"]]:
+                w = start + timedelta(days=(6 - start.weekday()) % 7)
+                while w <= end - timedelta(days=7):
+                    lead = [tr.get(w + timedelta(days=42 + k)) for k in range(7)]
+                    lead = [x for x in lead if x] or [tr[max(d for d in tr if d <= w)]]
+                    v = np.mean(lead) * (1.0 if iata in ("VN", "CXR") else 0.6) * np.exp(rng.normal(0, 0.06))
+                    out_rows.append((f"search:{m}:{iata}", w, float(v) / 100, False))
+                    w += timedelta(days=7)
+    return out_rows, truth

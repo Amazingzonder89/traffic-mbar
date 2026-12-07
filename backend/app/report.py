@@ -21,6 +21,10 @@ from .forecast.series import build_daily, daily_flights, flights_by_country, hol
 from .ingest.reference import COUNTRY_NAMES
 from .models import City, Forecast, Holiday, NewsEvent, ReportCache, Source
 from .nlg import templates as T
+from . import report_signals
+from .forecast import markets_model as mm
+
+BEACH = {"CXR", "PQC", "DAD", "VDO", "UIH"}
 
 log = logging.getLogger(__name__)
 WEEKDAYS = [("понедельник", "Monday"), ("вторник", "Tuesday"), ("среда", "Wednesday"), ("четверг", "Thursday"),
@@ -223,7 +227,7 @@ def _save(db, scope: str, payload: dict, forecasts: list[Forecast]):
     db.commit()
 
 
-def build_city(db, city: City, today: date, run_backtest=True) -> dict:
+def build_city(db, city: City, today: date, run_backtest=True, st=None, fit=None) -> dict:
     s = get_settings()
     name = {"ru": city.name_ru, "en": city.name_en, "vi": city.name_vi}
     m = monthly_stats(db, city.id)
@@ -234,7 +238,7 @@ def build_city(db, city: City, today: date, run_backtest=True) -> dict:
         "generated_at": datetime.utcnow().isoformat() + "Z",
         "data_mode": "demo" if s.demo_mode and not (s.aerodatabox_key and s.fiingroup_key) else "live",
         "stale_after_hours": s.stale_hours_forecast,
-        "sources": _sources(db, {"stats", "flights", "news", "holidays"}),
+        "sources": _sources(db, {"stats", "flights", "news", "holidays", "signals"}),
         "news": _news(db, city.id),
     }
     if m.empty:
@@ -246,6 +250,7 @@ def build_city(db, city: City, today: date, run_backtest=True) -> dict:
     hist = hist_df.set_index("ds")["y"]
     fl = daily_flights(db, city.iata)
     flights = None
+    by = None
     if len(fl):
         y = pd.Timestamp(today - timedelta(days=1))
         def tot(days, shift=0):
@@ -289,12 +294,22 @@ def build_city(db, city: City, today: date, run_backtest=True) -> dict:
     bad_weather = any(n["type"] == "weather" and n["impact"] < 0 for n in recent_news)
     hol = holidays_df(db, city.id)
     payload["horizons"], rows = _forecast_block(db, city.iata, name, hist, hol, today, top_origin, bad_weather, run_backtest)
+    if st is not None and fit is not None:
+        last12 = m.tail(12)
+        intl_share = float(last12["international"].sum() / max(last12["total"].sum(), 1))
+        report_signals.apply(payload, db, st, fit, today, city.iata, city.id, by, intl_share,
+                             beach=city.iata in BEACH)
+        for f_row in rows:  # store the adjusted totals
+            hz = payload["horizons"][str(f_row.horizon_days)]
+            f_row.point_forecast, f_row.lower_80, f_row.upper_80 = hz["point"], hz["lo80"], hz["hi80"]
+            f_row.lower_95, f_row.upper_95 = hz["lo95"], hz["hi95"]
+            f_row.drivers_json = {"drivers": hz["drivers"], "signals": hz.get("signal_drivers", [])}
     payload["state"] = "ok"
     payload["_forecast_rows"] = rows
     return payload
 
 
-def build_country(db, today: date, city_payloads: dict[str, dict], run_backtest=True) -> dict:
+def build_country(db, today: date, city_payloads: dict[str, dict], run_backtest=True, st=None, fit=None) -> dict:
     s = get_settings()
     name = {"ru": "Вьетнам", "en": "Vietnam", "vi": "Việt Nam"}
     m = monthly_stats(db, None)
@@ -320,13 +335,15 @@ def build_country(db, today: date, city_payloads: dict[str, dict], run_backtest=
         "generated_at": datetime.utcnow().isoformat() + "Z",
         "data_mode": "demo" if s.demo_mode and not s.fiingroup_key else "live",
         "stale_after_hours": s.stale_hours_forecast,
-        "sources": _sources(db, {"stats", "holidays"}),
+        "sources": _sources(db, {"stats", "holidays", "signals"}),
         "metric": "international",
         "history": history, "seasonality": season, "horizons": horizons, "top_cities": cities[:10],
         "news": _news(db, None, 6), "state": "ok",
         "kpis": {"yoy_last_month_pct": history["yoy_last_month"], "seasonal_index": season["index"][today.month],
                  "cities_tracked": len(cities), "full_cities": sum(1 for c in cities if c["tier"] == "full")},
     }
+    if st is not None and fit is not None:
+        report_signals.apply(payload, db, st, fit, today, None, None, None, 1.0, beach=False)
     payload["_forecast_rows"] = rows
     return payload
 
@@ -354,14 +371,18 @@ def rebuild_all(today: date | None = None, run_backtest: bool = True) -> dict[st
     today = today or date.today()
     payloads: dict[str, dict] = {}
     with SessionLocal() as db:
+        st = mm.SignalStore(db)
+        fit = mm.fit_elasticities(db, st)
+        log.info("signal layer: n=%s r2=%s prior_weight=%.2f beta=%s", fit.n, fit.r2, fit.prior_weight,
+                 {k: round(v, 3) for k, v in fit.beta.items()})
         for c in db.scalars(select(City).where(City.active)).all():
             log.info("building %s", c.iata)
-            p = build_city(db, c, today, run_backtest)
+            p = build_city(db, c, today, run_backtest, st, fit)
             rows = p.pop("_forecast_rows", [])
             _save(db, c.iata, p, rows)
             payloads[c.iata] = p
         log.info("building VN")
-        vn = build_country(db, today, payloads, run_backtest)
+        vn = build_country(db, today, payloads, run_backtest, st, fit)
         rows = vn.pop("_forecast_rows", [])
         _save(db, "VN", vn, rows)
         idx = {"scope": "INDEX", "generated_at": datetime.utcnow().isoformat() + "Z", "cities": city_index(payloads),

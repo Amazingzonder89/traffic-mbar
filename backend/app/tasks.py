@@ -17,6 +17,7 @@ celery.conf.beat_schedule = {
     "fiingroup": {"task": "app.tasks.fetch_stats", "schedule": crontab(hour=3, minute=10)},
     "rss": {"task": "app.tasks.collect_rss", "schedule": crontab(minute="*/30")},
     "news_nlg": {"task": "app.tasks.enrich_news", "schedule": crontab(hour=4, minute=0)},
+    "signals": {"task": "app.tasks.fetch_signals", "schedule": crontab(hour=3, minute=40)},  # weather, FX, GDELT, search
     "forecast": {"task": "app.tasks.rebuild_reports", "schedule": crontab(hour=4, minute=40)},
 }
 log = logging.getLogger(__name__)
@@ -49,6 +50,13 @@ def enrich_news():
     from .nlg import claude
 
     claude.enrich_pending()
+
+
+@celery.task
+def fetch_signals():
+    from .ingest.signals_live import fetch_all
+
+    fetch_all()
 
 
 @celery.task

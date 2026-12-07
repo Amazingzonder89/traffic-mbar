@@ -16,6 +16,12 @@ class Settings(BaseSettings):
     fiingroup_base_url: str = "https://api.fiingroup.vn"
     anthropic_api_key: str | None = None  # stage 2: news NLG
     anthropic_model: str = "claude-sonnet-5-5"
+    # Signal layer (stage 1.5). Free/keyless sources work without keys; keys switch them from demo to live.
+    open_meteo_key: str | None = None  # commercial use needs a subscription (customer-api.open-meteo.com)
+    yandex_cloud_api_key: str | None = None  # Wordstat via Yandex Cloud Search API
+    yandex_folder_id: str | None = None
+    naver_api_key: str | None = None  # NAVER API HUB (NAVER Cloud Platform) Search Trend
+    signals_live_keyless: bool = True  # fetch keyless sources (CBR FX, GDELT, Open-Meteo free tier) when reachable
 
     # Demo mode generates synthetic, clearly labelled data for every source without a key.
     demo_mode: bool = True

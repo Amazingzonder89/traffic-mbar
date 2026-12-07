@@ -28,6 +28,15 @@ SOURCES = [
     ("demo_stats", "Демо: синтетическая статистика", "stats"),
     ("demo_flights", "Демо: синтетические прилёты", "flights"),
     ("demo_news", "Демо: примеры событий", "news"),
+    ("open_meteo", "Open-Meteo: погода в странах-источниках", "signals"),
+    ("cbr", "Банк России: курсы валют к донгу", "signals"),
+    ("wordstat", "Яндекс Вордстат: поиск направлений", "signals"),
+    ("naver", "NAVER DataLab: поиск направлений (Корея)", "signals"),
+    ("gdelt", "GDELT: тон новостей о Вьетнаме", "signals"),
+    ("nso_market", "Cục Thống kê / Cục Du lịch: прибытия по странам", "stats"),
+    ("csv_upload", "Загрузка статистики (CSV)", "stats"),
+    ("demo_signals", "Демо: сигналы рынков", "signals"),
+    ("demo_market", "Демо: прибытия по странам", "stats"),
 ]
 
 # Lunar holidays, Gregorian dates (verified calendar).

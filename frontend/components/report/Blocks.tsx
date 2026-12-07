@@ -7,13 +7,13 @@ import { Badge, Card, Trend, cx } from "../ui/primitives";
 
 const DRIVER_ICON = { holiday: CalendarHeart, season: Waves, trend: TrendingUp };
 
-export function Drivers({ drivers }: { drivers: Driver[] }) {
+export function Drivers({ drivers, children }: { drivers: Driver[]; children?: React.ReactNode }) {
   const { t, lang } = usePrefs();
   const max = Math.max(...drivers.map((d) => Math.abs(d.pct)), 1);
   return (
     <Card className="p-4 sm:p-6">
       <h3 className="text-lg font-semibold">{t.drivers}</h3>
-      <p className="mb-4 text-sm text-muted">{t.driversNote}</p>
+      <p className="mb-4 text-sm text-muted"><span className="font-medium text-ink">{t.driversBase}.</span> {t.driversNote}</p>
       <ul className="flex flex-col gap-4">
         {drivers.map((d) => {
           const Icon = DRIVER_ICON[d.kind];
@@ -35,6 +35,7 @@ export function Drivers({ drivers }: { drivers: Driver[] }) {
           );
         })}
       </ul>
+      {children}
     </Card>
   );
 }
@@ -56,7 +57,7 @@ export function Meaning({ h }: { h: Horizon }) {
   );
 }
 
-const TYPE_ICON = { visa: Stamp, flights: Plane, festival: CalendarHeart, weather: CloudRain, macro: Landmark };
+const TYPE_ICON: Record<string, typeof Stamp> = { visa: Stamp, flights: Plane, festival: CalendarHeart, weather: CloudRain, macro: Landmark, politics: Landmark };
 
 export function EventsFeed({ news, onHover }: { news: NewsItem[]; onHover?: (date: string | null) => void }) {
   const { t, lang } = usePrefs();
@@ -64,12 +65,12 @@ export function EventsFeed({ news, onHover }: { news: NewsItem[]; onHover?: (dat
   return (
     <ul className="grid gap-3 sm:grid-cols-2">
       {news.map((n) => {
-        const Icon = TYPE_ICON[n.type];
+        const Icon = TYPE_ICON[n.type] ?? Landmark;
         return (
           <li key={n.id} onMouseEnter={() => onHover?.(n.date)} onMouseLeave={() => onHover?.(null)} onFocus={() => onHover?.(n.date)} onBlur={() => onHover?.(null)}>
             <Card as="article" className="flex h-full flex-col gap-2 p-4 transition-colors duration-fast hover:border-ink/30">
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-                <span className="inline-flex items-center gap-1"><Icon size={13} aria-hidden />{t.eventType[n.type]}</span>
+                <span className="inline-flex items-center gap-1"><Icon size={13} aria-hidden />{t.eventType[n.type as keyof typeof t.eventType] ?? n.type}</span>
                 <span aria-hidden>·</span>
                 <time dateTime={n.date}>{fmt.date(n.date, lang)}</time>
                 <span className="ml-auto"><Badge tone={n.impact > 0.15 ? "positive" : n.impact < -0.15 ? "negative" : "neutral"}

@@ -15,6 +15,7 @@ import { Crumbs } from "../ui/chrome";
 import { Badge, Button, Card, EmptyState, InfoTip, KpiStat, SegmentedControl, Trend, cx } from "../ui/primitives";
 import { DataStatus } from "../ui/status";
 import { Drivers, EventsFeed, Meaning } from "./Blocks";
+import { MarketsPanel, SignalDrivers } from "./Markets";
 import { TideGauge } from "./TideGauge";
 
 type H = "7" | "30" | "90";
@@ -126,12 +127,14 @@ export function CityReport({ r, children }: { r: Report; children?: React.ReactN
       {/* ── Drivers + meaning ──────────────────────────── */}
       {h && (
         <div className="mt-6 grid gap-6 lg:grid-cols-2">
-          <Drivers drivers={h.drivers} />
+          <Drivers drivers={h.drivers}><SignalDrivers items={h.signal_drivers ?? []} /></Drivers>
           <Meaning h={h} />
         </div>
       )}
 
       {children}
+
+      {r.markets && r.markets.items.length > 0 && <MarketsPanel m={r.markets} risk={r.risk} hz={hz} />}
 
       {/* ── Events ─────────────────────────────────────── */}
       <section className="mt-12" aria-labelledby="events-title">
@@ -218,6 +221,9 @@ function HeroFigure({ r, h, hz }: { r: Report; h: NonNullable<Report["horizons"]
           {fmt.compact(n, lang)} <span className="text-xl text-muted sm:text-2xl">±{fmt.dec(h.halfwidth_pct, lang, 0)}%</span>
         </p>
         <p className="mt-1 text-sm text-muted">{r.kind === "country" ? t.intlArrivalsFor(hz) : t.arrivalsFor(hz)}, {range}</p>
+        {h.signal_adjustment && Math.abs(h.signal_adjustment.pct) >= 0.5 && (
+          <p className="mt-1 text-xs text-muted">{t.signalAdj}: <span className="num">{fmt.pct(h.signal_adjustment.pct, lang, 1)}</span> ({t.baseline} {fmt.compact(h.baseline_point, lang)})</p>
+        )}
         <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-sm">
           <span><Trend value={h.yoy_pct}><b className="font-semibold">{fmt.pct(h.yoy_pct, lang, 1)}</b></Trend> <span className="text-muted">{t.vsLastYear}</span></span>
           <span><Trend value={h.vs_normal_pct}><b className="font-semibold">{fmt.pct(h.vs_normal_pct, lang, 1)}</b></Trend> <span className="text-muted">{t.vsNormal}</span></span>

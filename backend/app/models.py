@@ -77,8 +77,10 @@ class NewsEvent(Base):
     source_url: Mapped[str] = mapped_column(String(500), unique=True)
     source_name: Mapped[str] = mapped_column(String(80))
     city_id: Mapped[int | None] = mapped_column(ForeignKey("city.id"), index=True)
-    event_type: Mapped[str] = mapped_column(String(20))  # visa | flights | festival | weather | macro
+    event_type: Mapped[str] = mapped_column(String(20))  # visa | flights | festival | weather | macro | politics
     impact_score: Mapped[float] = mapped_column(Float)  # -1..+1
+    market: Mapped[str | None] = mapped_column(String(2), index=True)  # origin market it affects (RU, KR, …), NULL = all
+    half_life_days: Mapped[int] = mapped_column(Integer, default=14)  # how fast the effect fades
     title_ru: Mapped[str] = mapped_column(Text)
     title_en: Mapped[str] = mapped_column(Text)
     summary_ru: Mapped[str] = mapped_column(Text)
@@ -133,3 +135,42 @@ class NewsRaw(Base):
     summary: Mapped[str] = mapped_column(Text, default="")
     published_at: Mapped[datetime] = mapped_column(DateTime, index=True)
     processed: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+
+
+class MarketArrival(Base):
+    """International arrivals by source market (country). scope = 'VN' (national, NSO/NATA) or a city IATA (provincial)."""
+    __tablename__ = "market_arrival"
+    __table_args__ = (UniqueConstraint("scope", "market", "period", "source_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    scope: Mapped[str] = mapped_column(String(3), index=True)
+    market: Mapped[str] = mapped_column(String(2), index=True)
+    period: Mapped[date] = mapped_column(Date, index=True)  # first day of month
+    value: Mapped[float] = mapped_column(Float)
+    is_estimate: Mapped[bool] = mapped_column(Boolean, default=False)
+    source_id: Mapped[str] = mapped_column(ForeignKey("source.id"))
+
+
+class CityMarketShare(Base):
+    """Official share of a market in a city's international arrivals (e.g. Khánh Hòa: KR 40%, RU+CIS 24%).
+    Overrides the share derived from flight origins when present."""
+    __tablename__ = "city_market_share"
+    __table_args__ = (UniqueConstraint("city_id", "market", "period"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    city_id: Mapped[int] = mapped_column(ForeignKey("city.id"), index=True)
+    market: Mapped[str] = mapped_column(String(2))
+    period: Mapped[date] = mapped_column(Date)  # period the share was published for
+    share: Mapped[float] = mapped_column(Float)  # 0..1
+    note: Mapped[str] = mapped_column(String(200), default="")
+
+
+class Signal(Base):
+    """Generic daily signal: key = family:market:subject, e.g. wx:RU:temp_anom, search:KR:CXR, fx:RU, news:RU:tone.
+    is_forecast marks values that are forecasts (weather 16 d, schedules) rather than observations."""
+    __tablename__ = "signal"
+    __table_args__ = (UniqueConstraint("key", "day", "is_forecast"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(48), index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    value: Mapped[float] = mapped_column(Float)
+    is_forecast: Mapped[bool] = mapped_column(Boolean, default=False)
+    source_id: Mapped[str] = mapped_column(ForeignKey("source.id"))

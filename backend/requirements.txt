@@ -11,3 +11,4 @@ numpy>=1.26
 httpx==0.27.*
 feedparser==6.*
 pytest==8.*
+python-multipart==0.0.*

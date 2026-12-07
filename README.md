@@ -17,6 +17,12 @@ deploy/    nginx для поддомена
 - API читает только `report_cache` (+ Redis): 3–30 мс. Ключ API, 60 запросов/мин, CORS, `Cache-Control … stale-while-revalidate`.
 - Фронтенд: все страницы и состояния, две темы, RU/EN, адаптив, a11y, витрина `/showcase/`.
 
+## Сигнальный слой (страны-источники)
+
+Поверх Prophet: поиск (Вордстат, Naver), погода дома (Open-Meteo), курсы к донгу (Банк России), тон СМИ (GDELT), праздники стран, политические/визовые/авиа-события (RSS + Claude) → ожидание по каждой стране → поправка к прогнозу города с учётом долей стран. Код: `backend/app/forecast/markets_model.py`, `report_signals.py`, `ingest/signals_live.py`. В отчёте — блок «Откуда едут гости», сигналы в драйверах, уровень рисков. API: `GET /v1/signals/{city}`.
+
+**Как подключать источники и вносить статистику без платных сервисов — `docs/DATA_SOURCES.md`.**
+
 ## Демо-данные
 
 Ключей FiinGroup и AeroDataBox пока нет, поэтому для этих источников генерируются **синтетические** ряды (`source_id = demo_*`): правдоподобная форма (сезоны, Тет, COVID и восстановление), но **не реальная статистика**. Интерфейс везде помечает их бейджем «Демо-данные».
@@ -29,6 +35,8 @@ deploy/    nginx для поддомена
 ```bash
 cd backend && pip install -r requirements.txt
 python -m app.cli bootstrap            # справочники + демо + прогнозы + бэктест (~40 с), SQLite
+python -m app.cli signals              # живые сигналы (курсы, GDELT, погода, поиск — что доступно)
+python -m app.cli import-stats file.csv  # официальная статистика из CSV (шаблон backend/templates/)
 uvicorn app.api.main:app --port 8000
 python -m app.cli export ../frontend/data   # снапшот для статической сборки
 

@@ -8,8 +8,8 @@ from sqlalchemy import delete, select
 
 from ..config import get_settings
 from ..db import SessionLocal, init_db
-from ..models import City, FlightArrival, Holiday, NewsEvent, Source, VisitorStat
-from . import demo, reference
+from ..models import City, CityMarketShare, FlightArrival, Holiday, MarketArrival, NewsEvent, Signal, Source, VisitorStat
+from . import demo, markets, reference
 
 log = logging.getLogger(__name__)
 
@@ -80,5 +80,51 @@ def seed_demo(today: date | None = None) -> None:
                              city_id=ids.get(iata) if iata else None, event_type=typ, impact_score=imp,
                              title_ru=tru, title_en=ten, summary_ru=sru, summary_en=sen, source_id="demo_news"))
         db.get(Source, "demo_news").last_success_at = now
+        _seed_demo_signals(db, cities, yesterday, last_month, now)
         db.commit()
     log.info("demo data seeded through %s", yesterday)
+
+
+DEMO_POLITICS = [
+    # market, days_ago, type, impact, half_life, title_ru, title_en, summary_ru, summary_en
+    ("RU", 6, "flights", 0.5, 30, "Новые чартеры из Сибири в Камрань на зиму", "New winter charters from Siberia to Cam Ranh",
+     "Туроператоры добавили рейсы из Новосибирска и Иркутска в Камрань до апреля.",
+     "Tour operators added Novosibirsk and Irkutsk flights to Cam Ranh until April."),
+    ("KR", 10, "politics", -0.4, 21, "Корейские СМИ о росте цен на отдых во Вьетнаме", "Korean media on rising holiday prices in Vietnam",
+     "Публикации о подорожании туров и сервисов снижают интерес части корейских туристов.",
+     "Reports of pricier tours and services cool interest among some Korean travellers."),
+    ("CN", 14, "visa", 0.3, 30, "Упрощение электронных виз для граждан Китая", "Simpler e-visas for Chinese citizens",
+     "Срок оформления электронной визы сокращён до трёх рабочих дней.", "E-visa processing cut to three working days."),
+]
+
+
+def _seed_demo_signals(db, cities, yesterday, last_month, now):
+    """Demo market arrivals, signals, shares and political events — only where no live data exists."""
+    live = {k.split(":")[0] for (k,) in db.execute(select(Signal.key).where(~Signal.source_id.like("demo%")).distinct())}
+    db.execute(delete(Signal).where(Signal.source_id == "demo_signals"))
+    rows, truth = demo.demo_signals(date(2019, 1, 1), yesterday)
+    db.bulk_insert_mappings(Signal, [dict(key=k, day=d, value=float(v), is_forecast=f, source_id="demo_signals")
+                                     for k, d, v, f in rows if k.split(":")[0] not in live])
+    if not db.scalar(select(MarketArrival.id).where(~MarketArrival.source_id.like("demo%")).limit(1)):
+        db.execute(delete(MarketArrival).where(MarketArrival.source_id == "demo_market"))
+        for m, tr in truth.items():
+            agg: dict[date, float] = {}
+            for d, v in tr.items():
+                if d <= last_month:
+                    k = date(d.year, d.month, 1)
+                    agg[k] = agg.get(k, 0.0) + v
+            db.bulk_insert_mappings(MarketArrival, [dict(scope="VN", market=m, period=k, value=round(v), source_id="demo_market")
+                                                    for k, v in agg.items()])
+    ids = {c.iata: c.id for c in cities}
+    for iata, period, shares, note in markets.OFFICIAL_SHARES:
+        for m, sh in shares.items():
+            ex = db.scalar(select(CityMarketShare).filter_by(city_id=ids[iata], market=m, period=period))
+            if not ex:
+                db.add(CityMarketShare(city_id=ids[iata], market=m, period=period, share=sh, note=note))
+    for i, (m, ago, typ, imp, hl, tru, ten, sru, sen) in enumerate(DEMO_POLITICS):
+        db.add(NewsEvent(published_at=datetime.combine(yesterday - timedelta(days=ago), datetime.min.time()),
+                         source_url=f"https://example.org/demo-politics/{i}", source_name="Демо", city_id=None,
+                         event_type=typ, impact_score=imp, market=m, half_life_days=hl, title_ru=tru, title_en=ten,
+                         summary_ru=sru, summary_en=sen, source_id="demo_news"))
+    for sid in ("demo_signals", "demo_market"):
+        db.get(Source, sid).last_success_at = now

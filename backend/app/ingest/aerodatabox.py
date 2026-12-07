@@ -25,7 +25,11 @@ RAW_DIR = Path("raw/aerodatabox")
 
 
 def _client() -> httpx.Client:
+    """RapidAPI (default) or API.market (AERODATABOX_HOST=prod.api.market) — same endpoints, different auth."""
     s = get_settings()
+    if "api.market" in s.aerodatabox_host:
+        return httpx.Client(base_url=f"https://{s.aerodatabox_host}/api/v1/aedbx/aerodatabox",
+                            headers={"x-api-market-key": s.aerodatabox_key or ""}, timeout=30)
     return httpx.Client(
         base_url=f"https://{s.aerodatabox_host}",
         headers={"X-RapidAPI-Key": s.aerodatabox_key or "", "X-RapidAPI-Host": s.aerodatabox_host},

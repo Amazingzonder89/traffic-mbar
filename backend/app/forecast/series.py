@@ -12,7 +12,7 @@ from datetime import date, timedelta
 
 import numpy as np
 import pandas as pd
-from sqlalchemy import case, func, select
+from sqlalchemy import func, select
 
 from ..models import City, FlightArrival, Holiday, VisitorStat
 
@@ -20,15 +20,18 @@ WEEKDAY_PROFILE = np.array([0.95, 0.94, 0.95, 0.98, 1.06, 1.08, 1.04])
 
 
 def monthly_stats(db, city_id: int | None) -> pd.DataFrame:
-    q = (select(VisitorStat.period, VisitorStat.visitors_type, func.sum(VisitorStat.value),
-                func.max(case((VisitorStat.is_estimate, 1), else_=0)))
+    """Monthly international/domestic. When several sources cover the same month, real sources win over demo
+    and the latest upload wins (no double counting)."""
+    q = (select(VisitorStat.period, VisitorStat.visitors_type, VisitorStat.value, VisitorStat.is_estimate,
+                VisitorStat.source_id, VisitorStat.id)
          .where(VisitorStat.period_type == "month",
-                VisitorStat.city_id.is_(None) if city_id is None else VisitorStat.city_id == city_id)
-         .group_by(VisitorStat.period, VisitorStat.visitors_type))
+                VisitorStat.city_id.is_(None) if city_id is None else VisitorStat.city_id == city_id))
     rows = db.execute(q).all()
     if not rows:
         return pd.DataFrame(columns=["international", "domestic", "total", "is_estimate"])
-    df = pd.DataFrame(rows, columns=["period", "type", "value", "est"])
+    df = pd.DataFrame(rows, columns=["period", "type", "value", "est", "src", "id"])
+    df["prio"] = df["src"].str.startswith("demo").map({True: 0, False: 1})
+    df = df.sort_values(["prio", "id"]).drop_duplicates(["period", "type"], keep="last")
     piv = df.pivot_table(index="period", columns="type", values="value", aggfunc="sum").fillna(0.0)
     for col in ("international", "domestic"):
         if col not in piv:

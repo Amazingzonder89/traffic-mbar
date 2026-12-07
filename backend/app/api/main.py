@@ -6,7 +6,7 @@ import time
 from collections import defaultdict, deque
 from datetime import datetime
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
@@ -174,3 +174,33 @@ def admin_refresh(x_admin_token: str | None = Header(default=None), _=Depends(gu
         return {"queued": True, "task_id": job.id}
     except Exception as e:  # no broker in dev
         raise HTTPException(503, f"queue unavailable: {e}")
+
+
+@app.post("/v1/admin/stats/upload")
+async def admin_stats_upload(file: UploadFile = File(...), dry_run: bool = Query(False), rebuild: bool = Query(True),
+                             x_admin_token: str | None = Header(default=None), _=Depends(guard)):
+    """Monthly official statistics as CSV (template: backend/templates/stats_template.csv)."""
+    if not settings.api_key_set or x_admin_token not in settings.api_key_set:
+        raise HTTPException(403, "admin token required")
+    from ..ingest.stats_csv import import_csv
+
+    rep = import_csv((await file.read()).decode("utf-8"), dry_run=dry_run)
+    queued = False
+    if rep.written and rebuild and not dry_run:
+        try:
+            from ..tasks import rebuild_reports
+
+            rebuild_reports.delay()
+            queued = True
+        except Exception:
+            pass
+    return {"rows": rep.rows, "written": rep.written, "errors": rep.errors, "warnings": rep.warnings, "rebuild_queued": queued}
+
+
+@app.get("/v1/signals/{scope}")
+def signals(scope: str, resp: Response, lang: str = Query("all"), _=Depends(guard)):
+    """Market mix, per-market outlook and risk for a city or VN (the signal layer of the report)."""
+    _cache(resp, settings.report_ttl_s)
+    p = _load(scope.upper())
+    return _slice({"scope": p["scope"], "markets": p.get("markets"), "risk": p.get("risk"),
+                   "adjustment": {h: v.get("signal_adjustment") for h, v in (p.get("horizons") or {}).items()}}, "all", lang)

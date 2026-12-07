@@ -1,0 +1,7 @@
+scope,period,metric,market,value,source,estimate
+VN,2026-11,international,ALL,2020000,"Cục Thống kê, отчёт 03.12.2026 (2,02 млн)",1
+CXR,2026-11,international,ALL,640000,"Sở VHTTDL Khánh Hòa, 01.12.2026 (>640 тыс.)",1
+CXR,2026-11,domestic,ALL,360000,"Sở VHTTDL Khánh Hòa: всего >1 млн минус международные",1
+CXR,2026-06,share,KR,40,"Sở VHTTDL Khánh Hòa, 6 мес. 2026",
+CXR,2026-06,share,CN,12,"Sở VHTTDL Khánh Hòa, 6 мес. 2026",
+VN,2026-10,market,RU,0,"ЗАПОЛНИТЬ: Cục Du lịch, таблица по рынкам за октябрь",

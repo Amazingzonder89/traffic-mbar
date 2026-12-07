@@ -24,9 +24,12 @@ SYSTEM_EXPLAIN = (
     "ЗАПРЕЩЕНО писать любые числа, которых нет во входных данных. Не округляй и не пересчитывай числа."
 )
 SYSTEM_NEWS = (
-    "Classify Vietnamese tourism news. Return JSON: {city_iata|null, event_type: visa|flights|festival|weather|macro, "
-    "impact_score: -1..1, title_ru, title_en, summary_ru, summary_en}. Summaries: one sentence, no numbers that "
-    "are not in the article."
+    "Classify news that can change tourist flows to Vietnam. Return JSON: {city_iata|null, "
+    "market: RU|KR|CN|KZ|JP|TW|null (the origin country whose travellers are affected, null = all), "
+    "event_type: visa|flights|festival|weather|macro|politics, impact_score: -1..1 (effect on arrivals), "
+    "half_life_days: 3..60 (how long the effect lasts: a storm ~5, a new route ~45, a visa rule ~60), "
+    "title_ru, title_en, summary_ru, summary_en}. Politics includes sanctions, travel advisories, payment or flight "
+    "restrictions, diplomatic tension or warming. Summaries: one sentence, no numbers that are not in the article."
 )
 
 
@@ -85,6 +88,7 @@ def enrich_pending(limit: int = 50) -> int:
                 if data and numbers_ok(data["summary_ru"] + data["summary_en"], raw.title + raw.summary):
                     db.add(NewsEvent(published_at=raw.published_at, source_url=raw.url, source_name=raw.feed,
                                      city_id=ids.get(data.get("city_iata") or ""), event_type=data["event_type"],
+                                     market=(data.get("market") or None), half_life_days=int(data.get("half_life_days") or 14),
                                      impact_score=max(-1, min(1, float(data["impact_score"]))),
                                      title_ru=data["title_ru"], title_en=data["title_en"],
                                      summary_ru=data["summary_ru"], summary_en=data["summary_en"], source_id="rss"))

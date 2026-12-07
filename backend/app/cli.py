@@ -1,4 +1,4 @@
-"""CLI: python -m app.cli bootstrap | ingest | forecast | export <dir>"""
+"""CLI: python -m app.cli bootstrap | ingest | signals | forecast | import-stats <file.csv> [--dry-run] | export <dir>"""
 from __future__ import annotations
 
 import json
@@ -49,6 +49,17 @@ if __name__ == "__main__":
         from .tasks import ingest_all
 
         ingest_all()
+    elif cmd == "import-stats":
+        from .ingest.stats_csv import import_csv
+
+        rep = import_csv(Path(sys.argv[2]).read_text(encoding="utf-8"), dry_run="--dry-run" in sys.argv)
+        print(f"rows={rep.rows} written={rep.written}")
+        for e in rep.errors + rep.warnings:
+            print(" ", e)
+    elif cmd == "signals":
+        from .ingest.signals_live import fetch_all
+
+        print(fetch_all())
     elif cmd == "export":
         export(sys.argv[2])
     else:
