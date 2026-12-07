@@ -11,7 +11,7 @@ from .ingest.markets import MARKETS
 from .nlg import templates as T
 
 FAMILY_LABEL = {
-    "search": ("поиск", "search"), "temp": ("погода дома", "home weather"), "fx": ("курс к донгу", "FX vs VND"),
+    "search": ("интерес (Википедия)", "interest (Wikipedia)"), "temp": ("погода дома", "home weather"), "fx": ("курс к донгу", "FX vs VND"),
     "tone": ("тон новостей", "news tone"), "holiday": ("праздники дома", "home holidays"), "events": ("события", "events"),
 }
 
@@ -25,14 +25,15 @@ def _signal_label(o: mm.MarketOutlook, family: str, lang: str) -> str:
     r = o.raw
     if family == "search" and r["search"]["yoy_pct"] is not None:
         term = r["search"]["term"]
-        eng = {"wordstat": "Яндекс" if lang == "ru" else "Yandex", "naver": "Naver"}.get(r["search"]["engine"], "")
+        wiki = r["search"]["engine"] or ""
+        eng = f"Википедии ({wiki})" if lang == "ru" else f"Wikipedia ({wiki})"
         v = T._pct(r["search"]["yoy_pct"])
         acc = r["search"].get("accel_pct")
         if acc is not None and abs(acc) >= 5:
             before = T._pct((1 + r["search"]["yoy_pct"] / 100) / (1 + acc / 100) * 100 - 100)
-            return (f"{name}: поиск «{term}» в {eng} {v} г/г (до этого {before})" if lang == "ru"
-                    else f"{name}: «{term}» searches on {eng} {v} YoY (was {before})")
-        return f"{name}: поиск «{term}» в {eng} {v} г/г" if lang == "ru" else f"{name}: «{term}» searches on {eng} {v} YoY"
+            return (f"{name}: интерес к «{term}» в {eng} {v} г/г (до этого {before})" if lang == "ru"
+                    else f"{name}: interest in «{term}» on {eng} {v} YoY (was {before})")
+        return f"{name}: интерес к «{term}» в {eng} {v} г/г" if lang == "ru" else f"{name}: interest in «{term}» on {eng} {v} YoY"
     if family == "temp" and r["temp"]["anom_c"] is not None:
         a = r["temp"]["anom_c"]
         place = r["temp"]["places"][0]

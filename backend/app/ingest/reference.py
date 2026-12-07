@@ -19,19 +19,18 @@ CITIES = [
 ]
 
 SOURCES = [
-    ("fiingroup", "FiinGroup API · Macro/GetTourists", "stats"),
     ("gso", "GSO / Cục Thống kê", "stats"),
     ("bvhttdl", "Портал открытых данных BVHTTDL", "stats"),
-    ("aerodatabox", "AeroDataBox (RapidAPI)", "flights"),
+    ("aerodatabox", "AeroDataBox (бесплатный тариф)", "flights"),
     ("rss", "RSS: VietnamPlus, VnExpress, Tuổi Trẻ", "news"),
     ("holidays", "Календарь праздников Вьетнама", "holidays"),
     ("demo_stats", "Демо: синтетическая статистика", "stats"),
     ("demo_flights", "Демо: синтетические прилёты", "flights"),
     ("demo_news", "Демо: примеры событий", "news"),
-    ("open_meteo", "Open-Meteo: погода в странах-источниках", "signals"),
+    ("met_norway", "MET Norway: прогноз погоды (CC BY 4.0)", "signals"),
+    ("nasa_power", "NASA POWER: фактическая погода и нормы", "signals"),
     ("cbr", "Банк России: курсы валют к донгу", "signals"),
-    ("wordstat", "Яндекс Вордстат: поиск направлений", "signals"),
-    ("naver", "NAVER DataLab: поиск направлений (Корея)", "signals"),
+    ("wikipedia", "Википедия: интерес к направлениям и маршруты аэропортов", "signals"),
     ("gdelt", "GDELT: тон новостей о Вьетнаме", "signals"),
     ("nso_market", "Cục Thống kê / Cục Du lịch: прибытия по странам", "stats"),
     ("csv_upload", "Загрузка статистики (CSV)", "stats"),

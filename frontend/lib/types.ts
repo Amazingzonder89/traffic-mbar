@@ -10,7 +10,7 @@ export interface MarketEvent { id: number; date: string; type: string; impact: n
 export interface MarketItem {
   code: string; name: L10n; mix_pct: number; outlook_pct: Record<"7" | "30" | "90", number>; parts_30: Record<string, number>;
   signals: {
-    search: { yoy_pct: number | null; accel_pct: number | null; term: string | null; engine: string | null; spark: number[]; demo: boolean };
+    search: { yoy_pct: number | null; accel_pct: number | null; term: string | null; engine: string | null; spark: number[]; demo: boolean; shared?: string[] };
     temp: { anom_c: number | null; vs_ly_c: number | null; places: string[]; demo: boolean };
     fx: { yoy_pct: number | null; ccy: string; demo: boolean };
     tone: { delta: number | null; demo: boolean };
@@ -27,7 +27,8 @@ export interface Horizon {
   start: string; end: string; point: number; lo80: number; hi80: number; lo95: number; hi95: number; halfwidth_pct: number;
   last_year: number | null; normal: number | null; yoy_pct: number | null; vs_normal_pct: number | null;
   direction: Direction; verdict: L10n; drivers: Driver[];
-  reliability: { mape: number | null; low: boolean; threshold: number; calibrated: boolean };
+  reliability: { mape: number | null; low: boolean; threshold: number; calibrated: boolean;
+    ensemble?: { prophet: number; snaive: number }; live_mape?: number | null; live_n?: number; model_refit?: boolean };
   summary: L10n; recommendations: L10n<string[]>; text_kind: "template" | "llm";
   baseline_point?: number; signal_adjustment?: { pct: number; intl_pct: number; rain_pct: number };
   signal_drivers?: SignalDriver[];

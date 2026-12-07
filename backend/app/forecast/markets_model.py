@@ -10,7 +10,8 @@ where a_m(h) is the expected deviation of market m from its usual growth over ho
     a_m(h) = Σ_k β_k · z_{m,k} · r_k(h)  +  political/visa events (impact × e^{−age/half-life})
 
 Signals z (all measured as "vs last year" or "vs normal", so seasonality is not double counted):
-    search  — search interest for the destination, last 4 weeks vs the same weeks last year (log)
+    search  — interest in the destination: Wikipedia pageviews in the market's language,
+              last 4 weeks vs the same weeks last year (log); free stand-in for search trends
     temp    — weather at home vs normal, °C (last 2 weeks + 16-day forecast); colder → more trips
     fx      — home currency vs VND, vs a year ago (log); stronger → cheaper trip
     tone    — tone of the home media about Vietnam, last 30 days vs the yearly mean (GDELT)
@@ -77,6 +78,7 @@ class SignalStore:
         self.obs: dict[str, pd.Series] = {}
         self.fc: dict[str, pd.Series] = {}
         self.demo: dict[str, bool] = {}
+        self._idx: dict = {}
         df = pd.DataFrame(rows, columns=["key", "day", "value", "fc", "src"])
         if df.empty:
             return
@@ -88,12 +90,25 @@ class SignalStore:
     def get(self, key: str) -> pd.Series:
         return self.obs.get(key, pd.Series(dtype=float))
 
+    def _arrays(self, key: str, with_fc: bool):
+        """(day numbers, cumulative sum) — built once per key, then every window mean is two binary searches."""
+        ck = (key, with_fc)
+        if ck not in self._idx:
+            s = self.get(key)
+            if with_fc and key in self.fc:
+                f = self.fc[key]
+                s = pd.concat([s, f[f.index > (s.index.max() if len(s) else f.index.min() - pd.Timedelta(days=1))]])
+            d = s.index.values.astype("datetime64[D]").astype(np.int64)
+            self._idx[ck] = (d, np.concatenate([[0.0], np.cumsum(s.values.astype(float))]))
+        return self._idx[ck]
+
     def window_mean(self, key: str, a: pd.Timestamp, b: pd.Timestamp, with_fc=False) -> float | None:
-        s = self.get(key)
-        if with_fc and key in self.fc:
-            s = pd.concat([s, self.fc[key][self.fc[key].index > (s.index.max() if len(s) else a)]])
-        v = s[(s.index >= a) & (s.index <= b)]
-        return float(v.mean()) if len(v) else None
+        if key not in self.obs and key not in self.fc:
+            return None
+        d, cs = self._arrays(key, with_fc)
+        i = np.searchsorted(d, np.datetime64(a.date(), "D").astype(np.int64), "left")
+        j = np.searchsorted(d, np.datetime64(b.date(), "D").astype(np.int64), "right")
+        return float((cs[j] - cs[i]) / (j - i)) if j > i else None
 
 
 def _holiday_frac(m: str, start: date, days: int) -> float:
@@ -121,13 +136,9 @@ def features_at(st: SignalStore, m: str, t: pd.Timestamp, horizon: int = 30, iat
     fx_now = st.window_mean(f"fx:{m}", t - pd.Timedelta(days=7), t - pd.Timedelta(days=1))
     fx_ly = st.window_mean(f"fx:{m}", t - pd.Timedelta(days=372), t - pd.Timedelta(days=365))
     z["fx"] = math.log(fx_now / fx_ly) if fx_now and fx_ly else None
-    tone = st.get(f"news:{m}:tone")
-    if len(tone[tone.index < t]) > 60:
-        recent = tone[(tone.index >= t - pd.Timedelta(days=30)) & (tone.index < t)].mean()
-        base = tone[(tone.index >= t - pd.Timedelta(days=395)) & (tone.index < t - pd.Timedelta(days=30))].mean()
-        z["tone"] = float(recent - base)
-    else:
-        z["tone"] = None
+    recent = st.window_mean(f"news:{m}:tone", t - pd.Timedelta(days=30), t - pd.Timedelta(days=1))
+    base = st.window_mean(f"news:{m}:tone", t - pd.Timedelta(days=395), t - pd.Timedelta(days=31))
+    z["tone"] = float(recent - base) if recent is not None and base is not None else None
     d0 = t.date()
     z["holiday"] = _holiday_frac(m, d0, horizon) - _holiday_frac(m, d0 - timedelta(days=364), horizon)
     return z
@@ -250,9 +261,10 @@ def outlook(db, st: SignalStore, fit: Fit, mix: dict[str, float], mix_src: str, 
         s = st.get(f"search:{m}:{iata}") if iata and f"search:{m}:{iata}" in st.obs else st.get(f"search:{m}:VN")
         o.raw = {
             "search": {"yoy_pct": None if z30.get("search_level") is None else (math.exp(z30["search_level"]) - 1) * 100,
+                       "shared": [x for x, c in MARKETS.items() if c["search"] == MARKETS[m]["search"] and x != m],
                        "accel_pct": None if z30["search"] is None else (math.exp(z30["search"]) - 1) * 100,
                        "term": SEARCH_TERMS.get(MARKETS[m]["search"] or "", {}).get(iata or "VN") if MARKETS[m]["search"] else None,
-                       "engine": MARKETS[m]["search"], "spark": [float(x) for x in s.tail(26).values],
+                       "engine": MARKETS[m]["search"], "spark": [float(x) for x in (s.resample("W").sum().iloc[-27:-1] if len(s) else s).values],
                        "demo": st.demo.get(f"search:{m}:{iata}", st.demo.get(f"search:{m}:VN", False))},
             "temp": {"anom_c": z30.get("temp_now"), "vs_ly_c": z30["temp"], "places": [p[0] for p in MARKETS[m]["wx"]], "demo": st.demo.get(f"wx:{m}:temp_anom", False)},
             "fx": {"yoy_pct": None if z30.get("fx_level") is None else (math.exp(z30["fx_level"]) - 1) * 100, "ccy": MARKETS[m]["ccy"],

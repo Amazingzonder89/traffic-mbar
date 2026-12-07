@@ -10,18 +10,13 @@ class Settings(BaseSettings):
     redis_url: str | None = None
 
     # External sources. Empty key = source disabled, demo data is used instead.
+    # The whole service runs on free sources. The only optional key is AeroDataBox's FREE Basic plan
+    # (no card); a hard monthly budget keeps it inside the free quota.
     aerodatabox_key: str | None = None
     aerodatabox_host: str = "aerodatabox.p.rapidapi.com"
-    fiingroup_key: str | None = None
-    fiingroup_base_url: str = "https://api.fiingroup.vn"
-    anthropic_api_key: str | None = None  # stage 2: news NLG
-    anthropic_model: str = "claude-sonnet-5-5"
-    # Signal layer (stage 1.5). Free/keyless sources work without keys; keys switch them from demo to live.
-    open_meteo_key: str | None = None  # commercial use needs a subscription (customer-api.open-meteo.com)
-    yandex_cloud_api_key: str | None = None  # Wordstat via Yandex Cloud Search API
-    yandex_folder_id: str | None = None
-    naver_api_key: str | None = None  # NAVER API HUB (NAVER Cloud Platform) Search Trend
-    signals_live_keyless: bool = True  # fetch keyless sources (CBR FX, GDELT, Open-Meteo free tier) when reachable
+    aerodatabox_monthly_units: int = 380  # Basic plan = 400 units; never exceed
+    aerodatabox_airports: str = "CXR,PQC,DAD"
+    live_signals: bool = True  # fetch free live signals (NASA POWER, MET Norway, CBR, Wikipedia, GDELT, RSS)
 
     # Demo mode generates synthetic, clearly labelled data for every source without a key.
     demo_mode: bool = True

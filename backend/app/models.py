@@ -126,7 +126,7 @@ class ReportCache(Base):
 
 
 class NewsRaw(Base):
-    """RSS items before Claude enrichment (stage 2)."""
+    """Raw RSS items (dedup by URL); classified events go to news_event."""
     __tablename__ = "news_raw"
     id: Mapped[int] = mapped_column(primary_key=True)
     url: Mapped[str] = mapped_column(String(500), unique=True)
@@ -174,3 +174,14 @@ class Signal(Base):
     value: Mapped[float] = mapped_column(Float)
     is_forecast: Mapped[bool] = mapped_column(Boolean, default=False)
     source_id: Mapped[str] = mapped_column(ForeignKey("source.id"))
+
+
+class ModelCache(Base):
+    """Fitted model + its backtest, reused until the published data changes or it is a week old.
+    Daily runs then cost a prediction (~0.2 s) instead of a fit + 6 backtest fits (~6 s) per scope."""
+    __tablename__ = "model_cache"
+    scope: Mapped[str] = mapped_column(String(8), primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(40))
+    model_json: Mapped[str] = mapped_column(Text)
+    meta: Mapped[dict] = mapped_column(JSON)  # mape per model/horizon, ensemble weights
+    fitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

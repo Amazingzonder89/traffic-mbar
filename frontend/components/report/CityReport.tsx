@@ -193,6 +193,8 @@ export function CityReport({ r, children }: { r: Report; children?: React.ReactN
         <p className="mt-10 flex flex-wrap items-center gap-2 text-xs text-muted">
           {t.reliability}: {t.mape} {h.reliability.mape != null ? `${fmt.dec(h.reliability.mape, lang, 1)}%` : "—"}
           {!h.reliability.calibrated && <span>· {t.notCalibrated}</span>}
+          {h.reliability.ensemble && <span>· {lang === "ru" ? "ансамбль" : "ensemble"}: Prophet {fmt.dec(h.reliability.ensemble.prophet * 100, lang, 0)}% / {lang === "ru" ? "сезонная модель" : "seasonal model"} {fmt.dec(h.reliability.ensemble.snaive * 100, lang, 0)}%</span>}
+          {(h.reliability.live_n ?? 0) > 0 && <span>· {lang === "ru" ? "ошибка прошлых прогнозов" : "error of past forecasts"} {fmt.dec(h.reliability.live_mape, lang, 1)}% (n={h.reliability.live_n})</span>}
           <InfoTip content={t.disclaimer} />
           <Link href="/about/" className="text-accent-ink hover:underline">{t.navAbout}</Link>
         </p>

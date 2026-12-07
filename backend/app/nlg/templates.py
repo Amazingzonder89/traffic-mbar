@@ -1,7 +1,7 @@
 """Stage-1 text: deterministic templates, RU/EN. Format «Вывод → Драйверы → Рекомендация».
 
-Every number in the text is taken from the computed report — never invented. In stage 2 the same
-inputs go to Claude (see nlg/claude.py), whose output is validated against these numbers.
+Every number in the text is taken from the computed report — never invented. No paid LLM is used:
+templates are free, instant and cannot hallucinate.
 """
 from __future__ import annotations
 

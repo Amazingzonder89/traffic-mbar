@@ -2,32 +2,56 @@
 
 For every market we track:
 * weather at home (cold / grey weather pushes demand for a warm beach),
-* search interest in each Vietnamese destination (Yandex Wordstat for RU/KZ, Naver for KR),
+* interest in each Vietnamese destination: daily Wikipedia pageviews in the market's language
+  (free, CC0, no key — a well-studied tourism nowcasting proxy; replaces paid search-trend APIs),
 * the home currency vs VND (cheaper trip → more trips),
 * news tone and volume about Vietnam in that country's media + classified political/visa events,
 * home holidays (peaks: RU New Year & May, KR Seollal & Chuseok, CN Golden Week),
-* scheduled flights from that country (AeroDataBox, when connected).
+* air routes from that country listed on the airport's Wikipedia page (weekly snapshot, free),
+* scheduled flights (AeroDataBox free tier, optional, under a hard monthly budget).
 """
 from datetime import date
 
 MARKETS = {
     # code: ru, en, currency, weather points (name, lat, lon, weight), search engine, flight origin codes
     "RU": dict(ru_gen="России", ru="Россия", en="Russia", ccy="RUB", wx=[("Москва", 55.75, 37.62, .45), ("Екатеринбург", 56.84, 60.61, .2),
-               ("Новосибирск", 55.03, 82.92, .2), ("Владивосток", 43.12, 131.89, .15)], search="wordstat", origins=["RU"]),
+               ("Новосибирск", 55.03, 82.92, .2), ("Владивосток", 43.12, 131.89, .15)], search="ru", origins=["RU"]),
     "KR": dict(ru_gen="Южной Кореи", ru="Южная Корея", en="South Korea", ccy="KRW", wx=[("Сеул", 37.57, 126.98, .75), ("Пусан", 35.18, 129.08, .25)],
-               search="naver", origins=["KR"]),
+               search="ko", origins=["KR"]),
     "CN": dict(ru_gen="Китая", ru="Китай", en="China", ccy="CNY", wx=[("Пекин", 39.90, 116.40, .35), ("Шанхай", 31.23, 121.47, .35), ("Гуанчжоу", 23.13, 113.26, .3)],
-               search=None, origins=["CN", "HK"]),
+               search="zh", origins=["CN", "HK"]),
     "KZ": dict(ru_gen="Казахстана", ru="Казахстан", en="Kazakhstan", ccy="KZT", wx=[("Алматы", 43.24, 76.89, .6), ("Астана", 51.17, 71.43, .4)],
-               search="wordstat", origins=["KZ"]),
-    "JP": dict(ru_gen="Японии", ru="Япония", en="Japan", ccy="JPY", wx=[("Токио", 35.68, 139.69, .7), ("Осака", 34.69, 135.50, .3)], search=None, origins=["JP"]),
-    "TW": dict(ru_gen="Тайваня", ru="Тайвань", en="Taiwan", ccy="TWD", wx=[("Тайбэй", 25.03, 121.57, 1.0)], search=None, origins=["TW"]),
+               search="ru", origins=["KZ"]),
+    "JP": dict(ru_gen="Японии", ru="Япония", en="Japan", ccy="JPY", wx=[("Токио", 35.68, 139.69, .7), ("Осака", 34.69, 135.50, .3)], search="ja", origins=["JP"]),
+    "TW": dict(ru_gen="Тайваня", ru="Тайвань", en="Taiwan", ccy="TWD", wx=[("Тайбэй", 25.03, 121.57, 1.0)], search="zh", origins=["TW"]),
 }
 
-# Search phrases per destination, per engine (native language — that's what people type)
+# `search` = Wikipedia language edition read in that market. Shared editions (ru: RU+KZ, zh: CN+TW) are noted in the UI.
+SHARED_WIKI = {"ru": ["RU", "KZ"], "zh": ["CN", "TW"]}
+# English Wikipedia titles; the title in each language is resolved through langlinks and cached.
+DEST_EN_TITLE = {"CXR": "Nha Trang", "PQC": "Phú Quốc", "DAD": "Da Nang", "SGN": "Ho Chi Minh City", "HAN": "Hanoi",
+                 "HUI": "Huế", "DLI": "Da Lat", "HPH": "Haiphong", "VDO": "Hạ Long", "UIH": "Quy Nhon", "VN": "Vietnam"}
+# Fallback titles if langlinks are unreachable (display + first run)
 SEARCH_TERMS = {
-    "wordstat": {"CXR": "нячанг", "PQC": "фукуок", "DAD": "дананг", "SGN": "хошимин", "HAN": "ханой", "VN": "вьетнам отдых"},
-    "naver": {"CXR": "나트랑", "PQC": "푸꾸옥", "DAD": "다낭", "SGN": "호치민", "HAN": "하노이", "VN": "베트남 여행"},
+    "ru": {"CXR": "Нячанг", "PQC": "Фукуок", "DAD": "Дананг", "SGN": "Хошимин", "HAN": "Ханой", "VN": "Вьетнам"},
+    "ko": {"CXR": "나짱", "PQC": "푸꾸옥섬", "DAD": "다낭", "SGN": "호찌민시", "HAN": "하노이", "VN": "베트남"},
+    "zh": {"CXR": "芽莊市", "PQC": "富國島", "DAD": "峴港市", "SGN": "胡志明市", "HAN": "河內市", "VN": "越南"},
+    "ja": {"CXR": "ニャチャン", "PQC": "フーコック島", "DAD": "ダナン", "SGN": "ホーチミン市", "HAN": "ハノイ", "VN": "ベトナム"},
+}
+# Airport pages on English Wikipedia: «Airlines and destinations» → routes per origin country
+AIRPORT_WIKI = {"CXR": "Cam Ranh International Airport", "PQC": "Phu Quoc International Airport",
+                "DAD": "Da Nang International Airport", "SGN": "Tan Son Nhat International Airport",
+                "HAN": "Noi Bai International Airport"}
+# origin city keyword → country (matching is case-insensitive substring on the destination text)
+ROUTE_CITIES = {
+    "RU": ["moscow", "novosibirsk", "vladivostok", "yekaterinburg", "irkutsk", "krasnoyarsk", "khabarovsk", "kazan",
+           "saint petersburg", "st. petersburg", "barnaul", "kemerovo", "omsk", "tomsk", "ufa", "samara", "chelyabinsk", "perm"],
+    "KR": ["seoul", "incheon", "busan", "daegu", "cheongju", "muan", "jeju", "daejeon", "yangyang"],
+    "CN": ["shanghai", "beijing", "guangzhou", "shenzhen", "chengdu", "chongqing", "hangzhou", "nanning", "kunming",
+           "xi'an", "changsha", "wuhan", "nanjing", "ningbo", "hong kong", "macau", "tianjin", "haikou", "fuzhou", "xiamen"],
+    "KZ": ["almaty", "astana", "shymkent", "aktau", "karaganda"],
+    "JP": ["tokyo", "narita", "haneda", "osaka", "kansai", "nagoya", "fukuoka", "sapporo"],
+    "TW": ["taipei", "taoyuan", "kaohsiung", "taichung"],
 }
 
 # Home holidays that create outbound peaks (start, end) — lunar dates verified for 2025–2027

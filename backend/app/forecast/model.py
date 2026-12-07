@@ -52,7 +52,7 @@ def _prophet(holidays: pd.DataFrame):
         holidays_prior_scale=5.0,
         changepoint_prior_scale=0.08,
         interval_width=0.8,
-        uncertainty_samples=600,
+        uncertainty_samples=300,  # enough after backtest calibration; halves predict time
     )
 
 
@@ -115,10 +115,25 @@ def _drivers(fc: pd.DataFrame, trend_ly: np.ndarray, names: dict[str, tuple[str,
     return drivers[:3]
 
 
-def backtest(df: pd.DataFrame, holidays: pd.DataFrame, origins: int = 6, step_days: int = 60) -> dict[int, float]:
-    """Rolling-origin MAPE (%) of horizon totals over the last ~12 months."""
+def snaive_growth(y: pd.Series, start: pd.Timestamp, days: int) -> np.ndarray:
+    """Seasonal naive with growth: the same days last year (52 weeks back, so weekdays align) × the
+    recent growth (last 8 weeks vs the same weeks a year earlier). Costs nothing; strong on short horizons."""
+    idx = pd.date_range(start, periods=days, freq="D")
+    ly = y.reindex(idx - pd.Timedelta(days=364)).to_numpy()
+    recent = y[(y.index >= start - pd.Timedelta(days=56)) & (y.index < start)]
+    base = y.reindex(recent.index - pd.Timedelta(days=364))
+    g = recent.sum() / base.sum() if base.notna().all() and base.sum() > 0 else 1.0
+    g = float(np.clip(g, 0.5, 2.0))
+    return np.nan_to_num(ly, nan=float(np.nanmean(ly)) if np.isfinite(np.nanmean(ly)) else 0.0) * g
+
+
+def backtest(df: pd.DataFrame, holidays: pd.DataFrame, origins: int = 6, step_days: int = 60) -> dict:
+    """Rolling-origin MAPE (%) of horizon totals over the last ~12 months, for Prophet, the seasonal-naive
+    model and their inverse-MAPE² blend. Run only when the model is refitted (see ModelCache)."""
     last = df["ds"].max()
-    errs: dict[int, list[float]] = {h: [] for h in HORIZONS}
+    y = df.set_index("ds")["y"]
+    errs = {k: {h: [] for h in HORIZONS} for k in ("prophet", "snaive")}
+    preds = []
     for k in range(origins, 0, -1):
         origin = last - pd.Timedelta(days=k * step_days + max(HORIZONS))
         train = df[df["ds"] <= origin]
@@ -126,13 +141,59 @@ def backtest(df: pd.DataFrame, holidays: pd.DataFrame, origins: int = 6, step_da
             continue
         m = fit(train, holidays)
         fut = pd.DataFrame({"ds": pd.date_range(origin + pd.Timedelta(days=1), periods=max(HORIZONS), freq="D")})
-        yhat = m.predict(fut)["yhat"].clip(lower=0).to_numpy()
-        act = df.set_index("ds")["y"].reindex(fut["ds"]).to_numpy()
+        yp = m.predict(fut)["yhat"].clip(lower=0).to_numpy()
+        ys = snaive_growth(y[y.index <= origin], fut["ds"][0], max(HORIZONS))
+        act = y.reindex(fut["ds"]).to_numpy()
+        preds.append((yp, ys, act))
         for h in HORIZONS:
             a = np.nansum(act[:h])
             if a > 0:
-                errs[h].append(abs(yhat[:h].sum() - a) / a * 100)
-    return {h: (float(np.mean(v)) if v else float("nan")) for h, v in errs.items()}
+                errs["prophet"][h].append(abs(yp[:h].sum() - a) / a * 100)
+                errs["snaive"][h].append(abs(ys[:h].sum() - a) / a * 100)
+    mape = {k: {h: (float(np.mean(v)) if v else float("nan")) for h, v in e.items()} for k, e in errs.items()}
+    weights, blend = {}, {}
+    for h in HORIZONS:
+        mp, ms = mape["prophet"][h], mape["snaive"][h]
+        if mp == mp and ms == ms:
+            wp = (1 / max(mp, 0.5) ** 2) / (1 / max(mp, 0.5) ** 2 + 1 / max(ms, 0.5) ** 2)
+        else:
+            wp = 1.0
+        weights[h] = wp
+        e = [abs(wp * yp[:h].sum() + (1 - wp) * ys[:h].sum() - np.nansum(act[:h])) / np.nansum(act[:h]) * 100
+             for yp, ys, act in preds if np.nansum(act[:h]) > 0]
+        blend[h] = float(np.mean(e)) if e else float("nan")
+    return {"mape": mape, "weights": weights, "blend": blend}
+
+
+def blend_into(r: "HorizonResult", y: pd.Series, wp: float) -> None:
+    """Shift the Prophet result to the ensemble point forecast; Prophet's (calibrated) spread is kept."""
+    if wp >= 0.999:
+        return
+    start = pd.Timestamp(r.start)
+    s = snaive_growth(y, start, r.horizon)
+    yhat = r.daily["yhat"].to_numpy()
+    new = wp * yhat + (1 - wp) * s
+    shift = new - yhat
+    r.daily["yhat"] = new
+    for c in ("lo80", "hi80", "lo95", "hi95"):
+        r.daily[c] = np.clip(r.daily[c].to_numpy() + shift, 0, None)
+    if r.samples is not None:
+        r.samples = np.clip(r.samples + shift[:, None], 0, None)
+    r.point = float(new.sum())
+    tot = r.samples.sum(axis=0) if r.samples is not None else None
+    if tot is not None:
+        r.lo80, r.hi80 = float(np.percentile(tot, 10)), float(np.percentile(tot, 90))
+        r.lo95, r.hi95 = float(np.percentile(tot, 2.5)), float(np.percentile(tot, 97.5))
+
+
+def to_json(m) -> str:
+    from prophet.serialize import model_to_json
+    return model_to_json(m)
+
+
+def from_json(s: str):
+    from prophet.serialize import model_from_json
+    return model_from_json(s)
 
 
 def calibrate(r: HorizonResult, mape: float) -> None:

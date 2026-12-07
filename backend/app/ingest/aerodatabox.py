@@ -1,7 +1,8 @@
 """AeroDataBox (RapidAPI) arrivals fetcher — ТЗ §3 №4.
 
-Disabled until AERODATABOX_KEY is set. Budget: Free 400 units/month → poll the key airports
-every 4–6 h and the rest once a day; each call covers a ≤12 h window (API limit).
+Optional. Only the FREE Basic plan is used (400 units/month, no card): a hard budget stops calls at
+AERODATABOX_MONTHLY_UNITS. At ~2 units per call that is ~190 calls a month, e.g. CXR, PQC, DAD with two
+12-hour windows a day. Everything works without it (routes from Wikipedia + statistics).
 Raw JSON goes to `raw/` (S3-compatible in prod), aggregates to `flight_arrival` per hour × origin country.
 """
 from __future__ import annotations
@@ -63,11 +64,33 @@ def aggregate(payload: dict) -> Counter:
     return c
 
 
+UNITS_PER_CALL = 2  # FIDS endpoint tier; check the docs if AeroDataBox changes tiers
+
+
+def _budget_file() -> Path:
+    return Path("raw") / f"aerodatabox_units_{datetime.now():%Y%m}.txt"
+
+
+def units_used() -> int:
+    f = _budget_file()
+    return int(f.read_text()) if f.exists() else 0
+
+
+def _spend(n: int):
+    f = _budget_file()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(str(units_used() + n))
+
+
 def run(iata: str, hours_back: int = 12) -> int:
     s = get_settings()
     if not s.aerodatabox_key:
-        log.info("aerodatabox: no key, skipped (demo data in use)")
+        log.info("aerodatabox: no key, skipped")
         return 0
+    if units_used() + UNITS_PER_CALL > s.aerodatabox_monthly_units:
+        log.warning("aerodatabox: free monthly budget reached (%s units), skipped until next month", units_used())
+        return 0
+    _spend(UNITS_PER_CALL)
     end = datetime.now().replace(minute=0, second=0, microsecond=0)
     start = end - timedelta(hours=hours_back)
     with SessionLocal() as db:
@@ -103,8 +126,9 @@ def run(iata: str, hours_back: int = 12) -> int:
 
 
 def due_airports(now: datetime | None = None) -> list[str]:
-    """Airports whose polling interval has elapsed (key airports 4–6 h, others 24 h)."""
+    """Free-tier schedule: the configured airports twice a day (00:05 and 12:05), each call = one 12-hour window.
+    3 airports × 2 × 30 days × 2 units = 360 units < 400 free."""
     now = now or datetime.now()
-    with SessionLocal() as db:
-        cities = db.scalars(select(City).where(City.active)).all()
-        return [c.iata for c in cities if now.hour % max(c.poll_hours, 1) == 0]
+    if now.hour not in (0, 12):
+        return []
+    return [a.strip() for a in get_settings().aerodatabox_airports.split(",") if a.strip()]

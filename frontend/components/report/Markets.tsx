@@ -99,7 +99,7 @@ export function MarketsPanel({ m, risk, hz }: { m: M; risk?: Risk; hz: "7" | "30
                 </div>
                 {s.search.spark.length > 4 && (
                   <div className="flex items-center gap-2 text-xs text-muted"><Sparkline values={s.search.spark} width={140} height={24} estimate={s.search.demo} />
-                    {lang === "ru" ? "поиск, 26 недель" : "search, 26 weeks"}</div>
+                    {lang === "ru" ? "просмотры статьи в Википедии, 26 недель" : "Wikipedia article views, 26 weeks"}</div>
                 )}
                 {it.events.slice(0, 2).map((e) => (
                   <p key={e.id} className="flex items-start gap-2 text-sm">

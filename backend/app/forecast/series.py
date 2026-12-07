@@ -1,6 +1,6 @@
 """Build the daily target series the model trains on.
 
-Official statistics are monthly (GSO/FiinGroup); the high-frequency proxy is airport arrivals.
+Official statistics are monthly (NSO / Cục Du lịch / provinces, via CSV); the high-frequency proxy is airport arrivals when available.
 daily visitors = monthly total × within-month weight, where the weight comes from flights when
 we have them for that month, otherwise from a weekday profile. The current, not-yet-published
 month is nowcast from flights × (visitors per flight over the last 3 published months) and flagged
@@ -38,6 +38,7 @@ def monthly_stats(db, city_id: int | None) -> pd.DataFrame:
             piv[col] = 0.0
     piv["total"] = piv["international"] + piv["domestic"]
     piv["is_estimate"] = df.groupby("period")["est"].max().astype(bool)
+    piv["demo"] = df.groupby("period")["prio"].min() == 0
     piv.index = pd.to_datetime(piv.index)
     return piv.sort_index()
 

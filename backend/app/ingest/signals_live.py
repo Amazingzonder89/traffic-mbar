@@ -1,41 +1,47 @@
-"""Live fetchers for the signal layer. Each `parse_*` is pure (tested on documented sample payloads);
-each `fetch_*` does the HTTP call and writes `signal` rows. Failures never break the batch: the last
-good values stay, the source gets last_error, and the UI shows «часть источников».
+"""Live fetchers for the signal layer — free sources only, no keys, commercial use allowed.
 
-| key                         | source                         | auth                      | cadence |
-|-----------------------------|--------------------------------|---------------------------|---------|
-| wx:{M}:temp_anom            | Open-Meteo archive + forecast  | none (free) / apikey (commercial) | daily |
-| wx:{IATA}:rain              | Open-Meteo forecast 16 d       | same                      | daily |
-| fx:{M}                      | Bank of Russia XML_daily       | none                      | daily |
-| search:{M}:{IATA}           | Yandex Wordstat / NAVER API HUB| API key                   | weekly |
-| news:{M}:tone / news:{M}:vol| GDELT DOC 2.0 timelines        | none                      | daily |
+| key                    | source                                              | licence / terms                    | cadence | requests/day |
+|------------------------|-----------------------------------------------------|------------------------------------|---------|--------------|
+| wx:{M}:temp_anom       | NASA POWER daily (obs) + MET Norway (9-day forecast) | NASA open data; MET CC BY 4.0      | daily   | ~2 per point |
+| wx:{IATA}:rain         | MET Norway Locationforecast                         | CC BY 4.0 (credit «MET Norway»)    | daily   | 1 per city   |
+| fx:{M}                 | Bank of Russia XML_daily                            | public                             | daily   | 1            |
+| search:{M}:{IATA}      | Wikimedia Pageviews API (per-article, daily)        | CC0                                | daily   | ~1 per title |
+| routes:{IATA}:{M}      | Wikipedia airport page, «Airlines and destinations» | CC BY-SA                           | weekly  | 1 per airport|
+| news:{M}:tone          | GDELT DOC 2.0                                        | free, attribution                  | daily   | 1 per market |
+
+Every `parse_*` is pure and unit-tested on documented payloads. Every fetch goes through http.get
+(cache, revalidation, per-host pacing, backoff). A failing source never breaks the batch: the last
+good values stay, the source gets last_error and the UI shows «часть источников».
 """
 from __future__ import annotations
 
 import logging
+import re
 import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta
+from pathlib import Path
+from urllib.parse import quote
 
-import httpx
 import numpy as np
 from sqlalchemy import select
 
-from ..config import get_settings
 from ..db import SessionLocal
 from ..models import City, Signal, Source
-from .markets import GDELT_SOURCE, MARKETS, SEARCH_TERMS
+from . import http
+from .markets import AIRPORT_WIKI, DEST_EN_TITLE, GDELT_SOURCE, MARKETS, ROUTE_CITIES, SEARCH_TERMS
 
 log = logging.getLogger(__name__)
-UA = {"User-Agent": "traffic.mbar.vn/1.0 (+https://traffic.mbar.vn/about)"}
+NORMALS_DIR = Path("raw/normals")
 
 
 # ── helpers ─────────────────────────────────────────────
 def upsert(db, key: str, rows: list[tuple[date, float]], source_id: str, is_forecast=False) -> int:
     n = 0
+    existing = {d: s for d, s in db.execute(select(Signal.day, Signal).where(Signal.key == key, Signal.is_forecast == is_forecast)).all()}
     for d, v in rows:
         if v is None or v != v:
             continue
-        ex = db.scalar(select(Signal).filter_by(key=key, day=d, is_forecast=is_forecast))
+        ex = existing.get(d)
         if ex:
             ex.value, ex.source_id = float(v), source_id
         else:
@@ -54,87 +60,107 @@ def _mark(db, source_id: str, err: Exception | None = None):
         src.last_success_at = datetime.utcnow()
 
 
-# ── Open-Meteo ──────────────────────────────────────────
-def _om_hosts() -> tuple[str, str, dict]:
-    key = get_settings().open_meteo_key
-    if key:
-        return "https://customer-api.open-meteo.com", "https://customer-archive-api.open-meteo.com", {"apikey": key}
-    return "https://api.open-meteo.com", "https://archive-api.open-meteo.com", {}
-
-
-def parse_open_meteo_daily(payload: dict, var: str) -> list[tuple[date, float]]:
-    d = payload.get("daily", {})
-    return [(date.fromisoformat(t), v) for t, v in zip(d.get("time", []), d.get(var, [])) if v is not None]
-
-
-def temp_anomaly(series: list[tuple[date, float]], climatology: dict[int, float]) -> list[tuple[date, float]]:
-    """Daily temperature minus the day-of-year normal, smoothed over 7 days."""
-    out = []
-    vals = [(d, v - climatology.get(d.timetuple().tm_yday, v)) for d, v in series]
-    for i, (d, _) in enumerate(vals):
-        w = [x for _, x in vals[max(0, i - 6): i + 1]]
-        out.append((d, float(np.mean(w))))
-    return out
-
-
-def fetch_weather(days_back: int = 30) -> int:
-    fc_host, ar_host, extra = _om_hosts()
-    n = 0
-    with SessionLocal() as db, httpx.Client(timeout=40, headers=UA) as c:
+def _run(source_id: str, fn) -> int:
+    with SessionLocal() as db:
         try:
-            for m, cfg in MARKETS.items():
-                agg: dict[date, float] = {}
-                for _, lat, lon, w in cfg["wx"]:
-                    clim = _climatology(c, ar_host, extra, lat, lon)
-                    past = c.get(f"{ar_host}/v1/archive", params={"latitude": lat, "longitude": lon, "daily": "temperature_2m_mean",
-                                 "start_date": (date.today() - timedelta(days=days_back)).isoformat(),
-                                 "end_date": (date.today() - timedelta(days=2)).isoformat(), "timezone": "auto", **extra}).json()
-                    fut = c.get(f"{fc_host}/v1/forecast", params={"latitude": lat, "longitude": lon, "daily": "temperature_2m_mean",
-                                "forecast_days": 16, "timezone": "auto", **extra}).json()
-                    series = parse_open_meteo_daily(past, "temperature_2m_mean") + parse_open_meteo_daily(fut, "temperature_2m_mean")
-                    for d, v in temp_anomaly(series, clim):
-                        agg[d] = agg.get(d, 0.0) + w * v
-                today = date.today()
-                n += upsert(db, f"wx:{m}:temp_anom", [(d, v) for d, v in agg.items() if d < today], "open_meteo")
-                n += upsert(db, f"wx:{m}:temp_anom", [(d, v) for d, v in agg.items() if d >= today], "open_meteo", True)
-            for city in db.scalars(select(City).where(City.tier == "full")):
-                fut = c.get(f"{fc_host}/v1/forecast", params={"latitude": city.lat, "longitude": city.lon,
-                            "daily": "precipitation_sum", "forecast_days": 16, "timezone": "auto", **extra}).json()
-                n += upsert(db, f"wx:{city.iata}:rain", parse_open_meteo_daily(fut, "precipitation_sum"), "open_meteo", True)
-            _mark(db, "open_meteo")
-        except Exception as e:
-            _mark(db, "open_meteo", e)
-            log.exception("open-meteo failed")
+            n = fn(db)
+            _mark(db, source_id)
+        except Exception as e:  # noqa: BLE001
+            db.rollback()
+            _mark(db, source_id, e)
+            log.exception("%s failed", source_id)
+            n = 0
         db.commit()
     return n
 
 
-_CLIM_CACHE: dict[tuple, dict[int, float]] = {}
+# ── Weather: NASA POWER (observed + normals) and MET Norway (forecast) ──
+def parse_power_daily(payload: dict, param: str = "T2M") -> list[tuple[date, float]]:
+    vals = payload.get("properties", {}).get("parameter", {}).get(param, {})
+    return [(datetime.strptime(k, "%Y%m%d").date(), float(v)) for k, v in sorted(vals.items()) if v is not None and v > -900]
 
 
-def _climatology(c: httpx.Client, ar_host: str, extra: dict, lat: float, lon: float) -> dict[int, float]:
-    """Day-of-year mean temperature 2015–2024 (ERA5), cached per point."""
-    k = (lat, lon)
-    if k not in _CLIM_CACHE:
-        p = c.get(f"{ar_host}/v1/archive", params={"latitude": lat, "longitude": lon, "daily": "temperature_2m_mean",
-                  "start_date": "2015-01-01", "end_date": "2024-12-31", "timezone": "auto", **extra}).json()
-        by: dict[int, list[float]] = {}
-        for d, v in parse_open_meteo_daily(p, "temperature_2m_mean"):
-            by.setdefault(d.timetuple().tm_yday, []).append(v)
-        _CLIM_CACHE[k] = {doy: float(np.mean(v)) for doy, v in by.items()}
-    return _CLIM_CACHE[k]
+def parse_met_daily(payload: dict) -> dict[date, dict[str, float]]:
+    """MET Locationforecast compact → per-day mean temperature (°C) and precipitation sum (mm), UTC days."""
+    acc: dict[date, dict[str, list[float]]] = {}
+    for ts in payload.get("properties", {}).get("timeseries", []):
+        d = datetime.fromisoformat(ts["time"].replace("Z", "+00:00")).date()
+        data = ts.get("data", {})
+        a = acc.setdefault(d, {"t": [], "p": []})
+        t = data.get("instant", {}).get("details", {}).get("air_temperature")
+        if t is not None:
+            a["t"].append(float(t))
+        p1 = data.get("next_1_hours", {}).get("details", {}).get("precipitation_amount")
+        p6 = data.get("next_6_hours", {}).get("details", {}).get("precipitation_amount")
+        # hourly steps carry next_1_hours; from ~day 3 steps are 6-hourly and carry next_6_hours
+        if p1 is not None:
+            a["p"].append(float(p1))
+        elif p6 is not None:
+            a["p"].append(float(p6))
+    return {d: {"temp": float(np.mean(v["t"])) if v["t"] else float("nan"), "precip": float(np.sum(v["p"]))}
+            for d, v in acc.items()}
 
 
-# ── Bank of Russia FX (has RUB per unit for KRW, CNY, KZT, JPY, VND …) ──
+def _normals(lat: float, lon: float) -> dict[int, float]:
+    """Day-of-year mean temperature 2001–2020 from NASA POWER, fetched once per point and kept on disk forever."""
+    f = NORMALS_DIR / f"{lat:.2f}_{lon:.2f}.json"
+    if f.exists():
+        import json
+        return {int(k): v for k, v in json.loads(f.read_text()).items()}
+    p = http.get("https://power.larc.nasa.gov/api/temporal/daily/point",
+                 {"parameters": "T2M", "community": "RE", "latitude": lat, "longitude": lon,
+                  "start": "20010101", "end": "20201231", "format": "JSON"}, ttl=10 ** 9, timeout=120)
+    by: dict[int, list[float]] = {}
+    for d, v in parse_power_daily(p):
+        by.setdefault(min(d.timetuple().tm_yday, 365), []).append(v)
+    # smooth over ±7 days so one odd year does not make a bumpy normal
+    raw = {k: float(np.mean(v)) for k, v in by.items()}
+    norm = {k: float(np.mean([raw[((k - 1 + j) % 365) + 1] for j in range(-7, 8) if ((k - 1 + j) % 365) + 1 in raw])) for k in raw}
+    import json
+    NORMALS_DIR.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(norm))
+    return norm
+
+
+def fetch_weather(days_back: int = 30) -> int:
+    def job(db):
+        n = 0
+        today = date.today()
+        for m, cfg in MARKETS.items():
+            obs: dict[date, float] = {}
+            fc: dict[date, float] = {}
+            for _, lat, lon, w in cfg["wx"]:
+                norm = _normals(lat, lon)
+                p = http.get("https://power.larc.nasa.gov/api/temporal/daily/point",
+                             {"parameters": "T2M", "community": "RE", "latitude": lat, "longitude": lon,
+                              "start": (today - timedelta(days=days_back)).strftime("%Y%m%d"),
+                              "end": today.strftime("%Y%m%d"), "format": "JSON"}, ttl=12 * 3600)
+                for d, v in parse_power_daily(p):
+                    obs[d] = obs.get(d, 0.0) + w * (v - norm.get(min(d.timetuple().tm_yday, 365), v))
+                met = http.get("https://api.met.no/weatherapi/locationforecast/2.0/compact",
+                               {"lat": round(lat, 2), "lon": round(lon, 2)}, ttl=3 * 3600)
+                for d, x in parse_met_daily(met).items():
+                    if d >= today and x["temp"] == x["temp"]:
+                        fc[d] = fc.get(d, 0.0) + w * (x["temp"] - norm.get(min(d.timetuple().tm_yday, 365), x["temp"]))
+            n += upsert(db, f"wx:{m}:temp_anom", sorted(obs.items()), "nasa_power")
+            n += upsert(db, f"wx:{m}:temp_anom", sorted(fc.items()), "met_norway", True)
+        for city in db.scalars(select(City).where(City.tier == "full")):
+            met = http.get("https://api.met.no/weatherapi/locationforecast/2.0/compact",
+                           {"lat": round(city.lat, 2), "lon": round(city.lon, 2)}, ttl=3 * 3600)
+            n += upsert(db, f"wx:{city.iata}:rain", [(d, x["precip"]) for d, x in parse_met_daily(met).items() if d >= today],
+                        "met_norway", True)
+        return n
+    return _run("met_norway", job)
+
+
+# ── FX: Bank of Russia ──────────────────────────────────
 def parse_cbr(xml_text: str) -> dict[str, float]:
     """Returns RUB per 1 unit of each currency."""
     root = ET.fromstring(xml_text)
     out = {"RUB": 1.0}
     for v in root.findall("Valute"):
         code = v.findtext("CharCode")
-        nominal = float(v.findtext("Nominal"))
-        value = float(v.findtext("Value").replace(",", "."))
-        out[code] = value / nominal
+        out[code] = float(v.findtext("Value").replace(",", ".")) / float(v.findtext("Nominal"))
     return out
 
 
@@ -143,115 +169,138 @@ def vnd_per_unit(rates: dict[str, float]) -> dict[str, float]:
     vnd = rates.get("VND")
     if not vnd:
         return {}
-    out = {}
-    for m, cfg in MARKETS.items():
-        ccy = cfg["ccy"] if cfg["ccy"] in rates else "USD"
-        out[m] = rates[ccy] / vnd
-    return out
+    return {m: rates[cfg["ccy"] if cfg["ccy"] in rates else "USD"] / vnd for m, cfg in MARKETS.items()}
 
 
 def fetch_fx(days: int = 7) -> int:
-    n = 0
-    with SessionLocal() as db, httpx.Client(timeout=30, headers=UA) as c:
-        try:
-            for k in range(days):
-                d = date.today() - timedelta(days=k)
-                r = c.get("https://www.cbr.ru/scripts/XML_daily.asp", params={"date_req": d.strftime("%d/%m/%Y")})
-                r.raise_for_status()
-                for m, v in vnd_per_unit(parse_cbr(r.content.decode("windows-1251"))).items():
-                    n += upsert(db, f"fx:{m}", [(d, v)], "cbr")
-            _mark(db, "cbr")
-        except Exception as e:
-            _mark(db, "cbr", e)
-            log.exception("cbr failed")
-        db.commit()
-    return n
+    def job(db):
+        n = 0
+        for k in range(days):
+            d = date.today() - timedelta(days=k)
+            if db.scalar(select(Signal.id).where(Signal.key == "fx:RU", Signal.day == d)):
+                continue  # already have it — no request
+            txt = http.get("https://www.cbr.ru/scripts/XML_daily.asp", {"date_req": d.strftime("%d/%m/%Y")},
+                           ttl=24 * 3600, as_text=True, encoding="windows-1251")
+            for m, v in vnd_per_unit(parse_cbr(txt)).items():
+                n += upsert(db, f"fx:{m}", [(d, v)], "cbr")
+        return n
+    return _run("cbr", job)
 
 
-# ── Search interest ─────────────────────────────────────
-def parse_wordstat(payload: dict) -> list[tuple[date, float]]:
-    return [(datetime.fromisoformat(r["date"].replace("Z", "+00:00")).date(), float(r["count"])) for r in payload.get("results", [])]
+# ── Interest: Wikipedia pageviews ───────────────────────
+_TITLES: dict[tuple[str, str], str] = {}
 
 
-def parse_naver(payload: dict) -> dict[str, list[tuple[date, float]]]:
-    return {r["title"]: [(date.fromisoformat(x["period"]), float(x["ratio"])) for x in r.get("data", [])]
-            for r in payload.get("results", [])}
+def wiki_title(lang: str, iata: str) -> str:
+    """Exact article title in `lang` via English langlinks (cached for a month), fallback to SEARCH_TERMS."""
+    k = (lang, iata)
+    if k in _TITLES:
+        return _TITLES[k]
+    title = SEARCH_TERMS.get(lang, {}).get(iata)
+    try:
+        r = http.get("https://en.wikipedia.org/w/api.php", {"action": "query", "titles": DEST_EN_TITLE[iata],
+                     "prop": "langlinks", "lllang": lang, "redirects": 1, "format": "json", "formatversion": 2}, ttl=30 * 86400)
+        ll = r["query"]["pages"][0].get("langlinks", [])
+        if ll:
+            title = ll[0]["title"]
+    except Exception:  # noqa: BLE001
+        pass
+    _TITLES[k] = title
+    return title
 
 
-def fetch_search(weeks: int = 60) -> int:
-    s = get_settings()
-    n = 0
-    end = date.today() - timedelta(days=(date.today().weekday() + 2) % 7)  # last Saturday
-    start = end - timedelta(weeks=weeks) + timedelta(days=1)  # a Sunday
-    with SessionLocal() as db, httpx.Client(timeout=40, headers=UA) as c:
-        if s.yandex_cloud_api_key and s.yandex_folder_id:
-            try:
-                for m in [k for k, v in MARKETS.items() if v["search"] == "wordstat"]:
-                    region = {"RU": "225", "KZ": "159"}[m]  # Wordstat region ids: Russia, Kazakhstan
-                    for iata, phrase in SEARCH_TERMS["wordstat"].items():
-                        r = c.post("https://searchapi.api.cloud.yandex.net/v2/wordstat/dynamics",
-                                   headers={"Authorization": f"Api-Key {s.yandex_cloud_api_key}"},
-                                   json={"phrase": phrase, "period": "PERIOD_WEEKLY", "regions": [region],
-                                         "fromDate": f"{start}T00:00:00Z", "toDate": f"{end}T00:00:00Z", "folderId": s.yandex_folder_id})
-                        r.raise_for_status()
-                        n += upsert(db, f"search:{m}:{iata}", parse_wordstat(r.json()), "wordstat")
-                _mark(db, "wordstat")
-            except Exception as e:
-                _mark(db, "wordstat", e)
-                log.exception("wordstat failed")
-        if s.naver_api_key:
-            try:
-                cid, secret = s.naver_api_key.split(":", 1)  # NAVER_API_KEY="<client id>:<client secret>"
-                terms = list(SEARCH_TERMS["naver"].items())
-                for i in range(0, len(terms), 5):  # ≤5 keyword groups per call
-                    chunk = terms[i:i + 5]
-                    r = c.post("https://naverapihub.apigw.ntruss.com/search-trend/v1/search",
-                               headers={"X-NCP-APIGW-API-KEY-ID": cid, "X-NCP-APIGW-API-KEY": secret},
-                               json={"startDate": start.isoformat(), "endDate": end.isoformat(), "timeUnit": "week",
-                                     "keywordGroups": [{"groupName": iata, "keywords": [kw]} for iata, kw in chunk]})
-                    r.raise_for_status()
-                    for iata, rows in parse_naver(r.json()).items():
-                        n += upsert(db, f"search:KR:{iata}", rows, "naver")
-                _mark(db, "naver")
-            except Exception as e:
-                _mark(db, "naver", e)
-                log.exception("naver failed")
-        db.commit()
-    return n
+def parse_pageviews(payload: dict) -> list[tuple[date, float]]:
+    return [(datetime.strptime(i["timestamp"][:8], "%Y%m%d").date(), float(i["views"])) for i in payload.get("items", [])]
+
+
+def fetch_interest(days: int = 800) -> int:
+    """Daily human pageviews (agent=user) of each destination article in each market's language.
+    One request per (language, article) — shared editions (ru: RU+KZ, zh: CN+TW) are fetched once.
+    First run backfills ~2 years (needed for «vs last year»); later runs ask only for the missing days."""
+    def job(db):
+        n = 0
+        end = date.today() - timedelta(days=1)
+        by_lang: dict[str, list[str]] = {}
+        for m, cfg in MARKETS.items():
+            by_lang.setdefault(cfg["search"], []).append(m)
+        for lang, mkts in by_lang.items():
+            for iata in DEST_EN_TITLE:
+                keys = [f"search:{m}:{iata}" for m in mkts]
+                lasts = [db.scalar(select(Signal.day).where(Signal.key == k, ~Signal.source_id.like("demo%"))
+                                   .order_by(Signal.day.desc()).limit(1)) for k in keys]
+                start = min((l + timedelta(days=1)) if l else end - timedelta(days=days) for l in lasts)
+                if start > end:
+                    continue
+                title = wiki_title(lang, iata)
+                url = (f"https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/{lang}.wikipedia.org/"
+                       f"all-access/user/{quote(title.replace(' ', '_'), safe='')}/daily/{start:%Y%m%d}00/{end:%Y%m%d}00")
+                rows = parse_pageviews(http.get(url, ttl=6 * 3600))
+                for k in keys:
+                    n += upsert(db, k, rows, "wikipedia")
+        return n
+    return _run("wikipedia", job)
+
+
+# ── Routes: airport page on Wikipedia ───────────────────
+def parse_routes(wikitext: str) -> dict[str, int]:
+    """Count airline–city pairs per origin market in the «Airlines and destinations» passenger table."""
+    m = re.search(r"==+\s*Airlines and destinations\s*==+(.*?)(?:\n==[^=]|\Z)", wikitext, re.S)
+    sec = m.group(1) if m else wikitext
+    cargo = re.search(r"===+\s*Cargo\s*===+", sec)
+    if cargo:
+        sec = sec[:cargo.start()]
+    counts = {k: 0 for k in ROUTE_CITIES}
+    sec = "\n".join(l for l in sec.splitlines() if not l.lstrip().startswith(("|}", "{|", "!", "|+")))
+    for row in sec.split("\n|-"):
+        cells = [c for c in re.split(r"\n\s*\||\|\|", row) if c.strip() and not c.strip().startswith("=")]
+        if len(cells) < 2:
+            continue
+        dest = re.sub(r"\[\[(?:[^|\]]*\|)?([^\]]*)\]\]", r"\1", cells[-1]).lower()
+        dest = re.sub(r"'''[^']*'''|<[^>]+>|\{\{[^}]*\}\}", " ", dest)
+        for city in re.split(r",|\n", dest):
+            c = city.strip()
+            for mk, kws in ROUTE_CITIES.items():
+                if any(k in c for k in kws):
+                    counts[mk] += 1
+                    break
+    return counts
+
+
+def fetch_routes() -> int:
+    def job(db):
+        n = 0
+        monday = date.today() - timedelta(days=date.today().weekday())
+        for iata, page in AIRPORT_WIKI.items():
+            r = http.get("https://en.wikipedia.org/w/api.php", {"action": "parse", "page": page, "prop": "wikitext",
+                         "format": "json", "formatversion": 2, "redirects": 1}, ttl=7 * 86400)
+            for m, cnt in parse_routes(r["parse"]["wikitext"]).items():
+                n += upsert(db, f"routes:{iata}:{m}", [(monday, cnt)], "wikipedia")
+        return n
+    return _run("wikipedia", job)
 
 
 # ── GDELT: how a market's own media writes about Vietnam ─
 def parse_gdelt_timeline(payload: dict) -> list[tuple[date, float]]:
     tl = payload.get("timeline", [])
-    if not tl:
-        return []
-    out = []
-    for p in tl[0].get("data", []):
-        out.append((datetime.strptime(p["date"][:8], "%Y%m%d").date(), float(p["value"])))
-    return out
+    return [(datetime.strptime(p["date"][:8], "%Y%m%d").date(), float(p["value"])) for p in (tl[0].get("data", []) if tl else [])]
 
 
 def fetch_gdelt(days: int = 90) -> int:
-    n = 0
-    with SessionLocal() as db, httpx.Client(timeout=60, headers=UA) as c:
-        try:
-            for m, fips in GDELT_SOURCE.items():
-                q = f'(vietnam OR "nha trang" OR "phu quoc" OR "da nang") sourcecountry:{fips}'
-                for mode, key in (("TimelineTone", "tone"), ("TimelineVolRaw", "vol")):
-                    r = c.get("https://api.gdeltproject.org/api/v2/doc/doc",
-                              params={"query": q, "mode": mode, "format": "json", "timespan": f"{days}d", "timelinesmooth": 7})
-                    r.raise_for_status()
-                    n += upsert(db, f"news:{m}:{key}", parse_gdelt_timeline(r.json()), "gdelt")
-            _mark(db, "gdelt")
-        except Exception as e:
-            _mark(db, "gdelt", e)
-            log.exception("gdelt failed")
-        db.commit()
-    return n
+    def job(db):
+        n = 0
+        for m, fips in GDELT_SOURCE.items():
+            q = f'(vietnam OR "nha trang" OR "phu quoc" OR "da nang") sourcecountry:{fips}'
+            r = http.get("https://api.gdeltproject.org/api/v2/doc/doc",
+                         {"query": q, "mode": "TimelineTone", "format": "json", "timespan": f"{days}d", "timelinesmooth": 7},
+                         ttl=12 * 3600, timeout=60)
+            n += upsert(db, f"news:{m}:tone", parse_gdelt_timeline(r), "gdelt")
+        return n
+    return _run("gdelt", job)
 
 
-def fetch_all() -> dict[str, int]:
-    out = {"fx": fetch_fx(), "gdelt": fetch_gdelt(), "search": fetch_search()}
-    if get_settings().signals_live_keyless or get_settings().open_meteo_key:
-        out["weather"] = fetch_weather()
+def fetch_all(weekly: bool | None = None) -> dict[str, int]:
+    weekly = date.today().weekday() == 0 if weekly is None else weekly
+    out = {"fx": fetch_fx(), "interest": fetch_interest(), "gdelt": fetch_gdelt(), "weather": fetch_weather()}
+    if weekly:
+        out["routes"] = fetch_routes()
     return out

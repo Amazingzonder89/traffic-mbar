@@ -49,7 +49,7 @@ def seed_demo(today: date | None = None) -> None:
     with SessionLocal() as db:
         cities = db.scalars(select(City)).all()
         now = datetime.utcnow()
-        if not s.fiingroup_key:
+        if s.demo_mode:  # real uploads (CSV) override demo month by month
             db.execute(delete(VisitorStat).where(VisitorStat.source_id == "demo_stats"))
             for c in cities:
                 rows = demo.daily_visitors(c.iata, date(2019, 1, 1), last_month)
@@ -61,7 +61,7 @@ def seed_demo(today: date | None = None) -> None:
                 db.add(VisitorStat(city_id=None, period_type="month", period=m, visitors_type="international",
                                    value=round(v), source_id="demo_stats"))
             db.get(Source, "demo_stats").last_success_at = now
-        if not s.aerodatabox_key:
+        if not s.aerodatabox_key and s.demo_mode:
             db.execute(delete(FlightArrival).where(FlightArrival.source_id == "demo_flights"))
             for c in cities:
                 if c.iata not in demo.ORIGIN_MIX:

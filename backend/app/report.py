@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta
 
 import numpy as np
 import pandas as pd
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from .config import get_settings
 from .db import SessionLocal
@@ -36,6 +36,14 @@ def _r(x, nd=0):
     if x is None or (isinstance(x, float) and (math.isnan(x) or math.isinf(x))):
         return None
     return round(float(x), nd) if nd else int(round(float(x)))
+
+
+def _mode(m: pd.DataFrame) -> str:
+    """demo / mixed / live — by where the last 24 months of statistics come from."""
+    if m.empty or "demo" not in m:
+        return "demo"
+    d = m.tail(24)["demo"]
+    return "demo" if d.all() else "live" if not d.any() else "mixed"
 
 
 def _pct(a, b):
@@ -69,7 +77,7 @@ def _sources(db, kinds: set[str]) -> list[dict]:
     for src in db.scalars(select(Source)).all():
         if src.kind not in kinds:
             continue
-        live_has_key = {"aerodatabox": s.aerodatabox_key, "fiingroup": s.fiingroup_key}.get(src.id)
+        live_has_key = {"aerodatabox": s.aerodatabox_key}.get(src.id)
         if not src.is_demo and not src.last_success_at and not live_has_key:
             continue  # not connected
         out.append({"id": src.id, "name": src.name, "kind": src.kind, "demo": src.is_demo,
@@ -174,13 +182,16 @@ def _news(db, city_id: int | None, limit=8):
 def _forecast_block(db, scope: str, name: dict, hist: pd.Series, hol: pd.DataFrame, today: date,
                     top_origin=None, bad_weather=False, run_backtest=True) -> tuple[dict, list[Forecast]]:
     df = pd.DataFrame({"ds": hist.index, "y": hist.values})
-    m = fm.fit(df, hol)
+    m, meta, refit = _model_for(db, scope, df, hol, today, run_backtest)
     names = {h.key: (h.name_ru, h.name_en) for h in db.scalars(select(Holiday)).all()}
     res = fm.predict_horizons(m, df["ds"].max(), names)
-    mape = fm.backtest(df, hol) if run_backtest else {h: float("nan") for h in fm.HORIZONS}
+    mape = {h: meta["blend"].get(str(h), float("nan")) for h in fm.HORIZONS} if meta else {h: float("nan") for h in fm.HORIZONS}
+    weights = {h: meta["weights"].get(str(h), 1.0) for h in fm.HORIZONS} if meta else {h: 1.0 for h in fm.HORIZONS}
+    ledger = _ledger(db, scope, hist, today)
     out, rows = {}, []
     for h, r in res.items():
         fm.calibrate(r, mape[h])
+        fm.blend_into(r, hist, weights[h])
         start = pd.Timestamp(r.start)
         ly = _window_sum(hist, start - pd.DateOffset(years=1), h)
         normal = _normal(hist, start, h)
@@ -199,7 +210,10 @@ def _forecast_block(db, scope: str, name: dict, hist: pd.Series, hol: pd.DataFra
             "last_year": _r(ly), "normal": _r(normal), "yoy_pct": _r(yoy, 1), "vs_normal_pct": _r(vsn, 1),
             "direction": direction, "verdict": {l: T.verdict(direction, l) for l in ("ru", "en")},
             "drivers": drivers,
-            "reliability": {"mape": _r(mape[h], 1), "low": low, "threshold": fm.MAPE_WARN, "calibrated": r.calibrated},
+            "reliability": {"mape": _r(mape[h], 1), "low": low, "threshold": fm.MAPE_WARN, "calibrated": r.calibrated,
+                            "ensemble": {"prophet": _r(weights[h], 2), "snaive": _r(1 - weights[h], 2)},
+                            "live_mape": ledger.get(h, {}).get("mape"), "live_n": ledger.get(h, {}).get("n", 0),
+                            "model_refit": refit},
             "summary": {l: T.summary(name, h, r.point, yoy, vsn, drivers, low, l) for l in ("ru", "en")},
             "recommendations": {l: T.recommendations(direction, yoy, drivers, top_origin, bad_weather, peak, l)
                                 for l in ("ru", "en")},
@@ -211,6 +225,74 @@ def _forecast_block(db, scope: str, name: dict, hist: pd.Series, hol: pd.DataFra
                              model_version=fm.MODEL_VERSION, mape=None if mape[h] != mape[h] else mape[h],
                              drivers_json={"drivers": drivers}))
     return out, rows
+
+
+def _fingerprint(df: pd.DataFrame) -> str:
+    """Changes only when *published* history changes (monthly totals), not with the daily nowcast tail."""
+    import hashlib
+    monthly = df.set_index("ds")["y"].resample("MS").sum().round(-2)
+    return hashlib.sha1(monthly.iloc[:-2].to_json().encode()).hexdigest()
+
+
+REFIT_DAYS = 7
+
+
+def _model_for(db, scope: str, df: pd.DataFrame, hol: pd.DataFrame, today: date, run_backtest: bool):
+    """Reuse the fitted model while published data is unchanged and it is < 7 days old.
+    Refit (+ backtest) otherwise. Returns (model, meta, refitted?)."""
+    from .models import ModelCache
+    fp = _fingerprint(df)
+    mc = db.get(ModelCache, scope)
+    fresh = mc and mc.fingerprint == fp and (datetime.utcnow() - mc.fitted_at.replace(tzinfo=None)).days < REFIT_DAYS
+    if fresh and (mc.meta.get("blend") or not run_backtest):
+        return fm.from_json(mc.model_json), mc.meta, False
+    m = fm.fit(df, hol)
+    meta = {}
+    if run_backtest:
+        bt = fm.backtest(df, hol)
+        meta = {"mape": {k: {str(h): v for h, v in d.items()} for k, d in bt["mape"].items()},
+                "weights": {str(h): v for h, v in bt["weights"].items()}, "blend": {str(h): v for h, v in bt["blend"].items()}}
+    mc = mc or ModelCache(scope=scope)
+    mc.fingerprint, mc.model_json, mc.meta, mc.fitted_at = fp, fm.to_json(m), meta, datetime.utcnow()
+    db.merge(mc)
+    db.flush()
+    return m, meta, True
+
+
+def _elasticities(db, st) -> "mm.Fit":
+    """Signal sensitivities are fitted on monthly market data: refit weekly or when that data changes."""
+    import hashlib
+    from .models import MarketArrival, ModelCache
+    rows = db.execute(select(func.count(MarketArrival.id), func.max(MarketArrival.period), func.sum(MarketArrival.value))).one()
+    fp = hashlib.sha1(repr(rows).encode()).hexdigest()
+    mc = db.get(ModelCache, "ELAST")
+    if mc and mc.fingerprint == fp and (datetime.utcnow() - mc.fitted_at.replace(tzinfo=None)).days < REFIT_DAYS:
+        return mm.Fit(**mc.meta)
+    fit = mm.fit_elasticities(db, st)
+    mc = mc or ModelCache(scope="ELAST")
+    mc.fingerprint, mc.model_json, mc.fitted_at = fp, "", datetime.utcnow()
+    mc.meta = {"beta": fit.beta, "resid_sd": fit.resid_sd, "n": fit.n, "r2": fit.r2, "prior_weight": fit.prior_weight}
+    db.merge(mc)
+    db.flush()
+    return fit
+
+
+def _ledger(db, scope: str, hist: pd.Series, today: date) -> dict[int, dict]:
+    """Live accuracy: past forecasts whose window has fully happened, compared with what happened.
+    The honest number to show once it has enough points; it also flags model drift early."""
+    out: dict[int, dict] = {}
+    rows = db.execute(select(Forecast.horizon_days, Forecast.target_date, Forecast.point_forecast)
+                      .where(Forecast.scope == scope, Forecast.target_date >= today - timedelta(days=400))).all()
+    errs: dict[int, list[float]] = {}
+    for h, start, point in rows:
+        if start + timedelta(days=h) > today - timedelta(days=1):
+            continue
+        a = _window_sum(hist, pd.Timestamp(start), h)
+        if a:
+            errs.setdefault(h, []).append(abs(point - a) / a * 100)
+    for h, e in errs.items():
+        out[h] = {"mape": _r(float(np.mean(e)), 1), "n": len(e)}
+    return out
 
 
 def _save(db, scope: str, payload: dict, forecasts: list[Forecast]):
@@ -236,7 +318,7 @@ def build_city(db, city: City, today: date, run_backtest=True, st=None, fit=None
         "city": {"iata": city.iata, "name": name, "province": city.province, "lat": city.lat, "lon": city.lon,
                  "tier": city.tier},
         "generated_at": datetime.utcnow().isoformat() + "Z",
-        "data_mode": "demo" if s.demo_mode and not (s.aerodatabox_key and s.fiingroup_key) else "live",
+        "data_mode": _mode(m),
         "stale_after_hours": s.stale_hours_forecast,
         "sources": _sources(db, {"stats", "flights", "news", "holidays", "signals"}),
         "news": _news(db, city.id),
@@ -333,7 +415,7 @@ def build_country(db, today: date, city_payloads: dict[str, dict], run_backtest=
     payload = {
         "scope": "VN", "kind": "country", "city": {"iata": "VN", "name": name, "tier": "full"},
         "generated_at": datetime.utcnow().isoformat() + "Z",
-        "data_mode": "demo" if s.demo_mode and not s.fiingroup_key else "live",
+        "data_mode": _mode(m),
         "stale_after_hours": s.stale_hours_forecast,
         "sources": _sources(db, {"stats", "holidays", "signals"}),
         "metric": "international",
@@ -372,7 +454,7 @@ def rebuild_all(today: date | None = None, run_backtest: bool = True) -> dict[st
     payloads: dict[str, dict] = {}
     with SessionLocal() as db:
         st = mm.SignalStore(db)
-        fit = mm.fit_elasticities(db, st)
+        fit = _elasticities(db, st)
         log.info("signal layer: n=%s r2=%s prior_weight=%.2f beta=%s", fit.n, fit.r2, fit.prior_weight,
                  {k: round(v, 3) for k, v in fit.beta.items()})
         for c in db.scalars(select(City).where(City.active)).all():

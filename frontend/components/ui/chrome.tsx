@@ -141,7 +141,7 @@ export function Footer() {
   return (
     <footer className="mt-20 border-t border-line">
       <div className="mx-auto flex max-w-page flex-col gap-2 px-4 py-8 text-sm text-muted sm:flex-row sm:justify-between sm:px-6">
-        <p>{t.footer}</p>
+        <div className="flex flex-col gap-1"><p>{t.footer}</p><p className="text-xs">{t.attribution}</p></div>
         <p className="flex gap-4"><Link href="/about/" className="hover:text-ink">{t.navAbout}</Link><Link href="/showcase/" className="hover:text-ink">{t.showcase}</Link></p>
       </div>
     </footer>
