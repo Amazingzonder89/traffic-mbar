@@ -64,3 +64,13 @@ DNS: A-запись `traffic` → IP сервера.
 Расписание (Celery beat, Asia/Ho_Chi_Minh): официальная статистика NSO 06:10 ежедневно, провинции каждые 6 ч (без ручной загрузки); RSS каждые 30 мин; сигналы 03:40 (маршруты — по понедельникам); пересчёт отчётов 04:40; AeroDataBox (если задан ключ бесплатного тарифа) — 00:05 и 12:05.
 Новый город = строка в `backend/app/ingest/reference.py` (или в таблице `city`) — код не меняется; страница города появляется после ночной пересборки фронтенда (`docker compose build web && docker compose up -d web`).
 
+
+## Установка на сервер mbar.vn (без Docker)
+
+```bash
+git clone https://github.com/Amazingzonder89/traffic-mbar.git /srv/traffic
+bash /srv/traffic/deploy/install.sh      # первая установка: зависимости, данные, pm2, cron
+bash /srv/traffic/deploy/check.sh        # проверка
+bash /srv/traffic/deploy/update.sh       # обновление; --list и <commit> — откат
+```
+API: 127.0.0.1:8100 (pm2 `traffic-api`), сайт: 127.0.0.1:3100 (pm2 `traffic-web`), база /var/lib/traffic/traffic.db, журнал заданий /var/lib/traffic/cron.log.

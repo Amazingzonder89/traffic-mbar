@@ -42,7 +42,7 @@ def load_official_seed():
 
 def status():
     """Health summary for the owner: when each source last worked, report age, quarantined values. No secrets."""
-    from datetime import datetime
+    from datetime import datetime, timezone
 
     from .models import ReportCache, Source
     with SessionLocal() as db:
