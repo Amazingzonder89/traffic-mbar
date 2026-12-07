@@ -1,0 +1,48 @@
+scope,period,metric,market,value,source,estimate
+VN,2025-01,international,ALL,2070466,"CEIC (данные Cục Thống kê): 2 070 466 в янв. 2025",0
+VN,2025-02,international,ALL,1893933,"CEIC (данные Cục Thống kê): 1 893 933 в февр. 2025",0
+VN,2025-09,international,ALL,1500000,"Cục Thống kê via baochinhphu.vn: ~1,5 млн в сент. 2025",1
+VN,2025-11,international,ALL,1980000,"Cục Thống kê: 1,98 млн в нояб. 2025 (vneconomy.vn, tradingeconomics.com)",1
+VN,2025-12,international,ALL,2020000,"Cục Thống kê: 2,02 млн в дек. 2025 (thestar.com.my, tradingeconomics.com)",1
+VN,2026-01,international,ALL,2450000,"Cục Thống kê: 2,45 млн в янв. 2026 (thestar.com.my)",1
+VN,2026-02,international,ALL,2228370,"Cục Thống kê: 2 228,37 тыс. в февр. 2026 (tradingeconomics.com)",0
+VN,2026-03,international,ALL,2080080,"Cục Thống kê: 2 080,08 тыс. в марте 2026 (tradingeconomics.com)",0
+VN,2026-04,international,ALL,2040000,"из нарастающих итогов Cục Thống kê: 8,8 млн за 4 мес. − 6,76 млн за 1 кв.",1
+VN,2026-05,international,ALL,1800000,"из нарастающих итогов Cục Thống kê: 10,6 млн за 5 мес. − 8,8 млн за 4 мес.",1
+VN,2026-06,international,ALL,1650000,"из нарастающих итогов: 13,92 млн за 7 мес. − 1,67 млн (июль) − 10,6 млн за 5 мес.",1
+VN,2026-07,international,ALL,1670000,"Cục Thống kê: 1,67 млн в июле 2026 (daibieunhandan.vn)",1
+VN,2026-08,international,ALL,1990000,"Cục Thống kê: 1,99 млн в авг. 2026 (vov.vn)",1
+VN,2026-09,international,ALL,1770000,"Cục Thống kê: 1,77 млн в сент. 2026 (tradingeconomics.com)",1
+VN,2026-10,international,ALL,1820000,"из нарастающих итогов: 19,5 млн за 10 мес. − 17,68 млн за 9 мес.",1
+VN,2026-11,international,ALL,2020000,"Cục Thống kê, отчёт 03.12.2026: 2,02 млн",1
+VN,2026-08,market,CN,457000,"Cục Thống kê: Китай 457 тыс. в авг. 2026 (tradingeconomics.com)",1
+VN,2026-08,market,RU,137000,"Cục Thống kê: Россия 137 тыс. в авг. 2026 (tradingeconomics.com)",1
+VN,2026-08,market,KR,372000,"Cục Thống kê: Корея 372 тыс. в авг. 2026 (tradingeconomics.com)",1
+VN,2026-02,market_ytd,KR,971000,"2 мес. 2026: Корея ~971 тыс. (tuoitre.vn)",1
+VN,2026-02,market_ytd,CN,923000,"2 мес. 2026: Китай ~923 тыс. (tuoitre.vn)",1
+VN,2026-02,market_ytd,RU,247000,"2 мес. 2026: Россия ~247 тыс. (tuoitre.vn)",1
+VN,2026-03,market_ytd,CN,1400000,"1 кв. 2026: Китай >1,4 млн (baochinhphu.vn)",1
+VN,2026-03,market_ytd,KR,1330000,"1 кв. 2026: Корея ~1,33 млн (baochinhphu.vn)",1
+VN,2026-03,market_ytd,RU,367000,"1 кв. 2026: Россия >367 тыс. (baochinhphu.vn)",1
+VN,2026-06,market_ytd,CN,2700000,"6 мес. 2026: Китай 2,7 млн (baochinhphu.vn)",1
+VN,2026-06,market_ytd,KR,2160000,"6 мес. 2026: Корея 2,16 млн (baochinhphu.vn)",1
+VN,2026-07,market_ytd,CN,3100000,"7 мес. 2026: Китай ~3,1 млн (baochinhphu.vn)",1
+VN,2026-07,market_ytd,RU,864000,"7 мес. 2026: Россия 864 тыс. (daibieunhandan.vn)",1
+VN,2026-09,market_ytd,CN,3950000,"9 мес. 2026: Китай 3,95 млн (e.vnexpress.net)",1
+VN,2026-09,market_ytd,KR,3050000,"9 мес. 2026: Корея ~3,05 млн (e.vnexpress.net)",1
+VN,2026-10,market_ytd,CN,4400000,"10 мес. 2026: Китай ~4,4 млн (Cục Du lịch)",1
+VN,2026-10,market_ytd,KR,3400000,"10 мес. 2026: Корея 3,4 млн (Cục Du lịch)",1
+VN,2026-10,market_ytd,RU,1250000,"10 мес. 2026: Россия 1,25 млн (Cục Du lịch)",1
+VN,2026-10,market_ytd,TW,1070000,"10 мес. 2026: Тайвань 1,07 млн (Cục Du lịch)",1
+VN,2026-11,market_ytd,CN,4820000,"11 мес. 2026: Китай 4,82 млн (Cục Thống kê / Cục Du lịch)",1
+VN,2026-11,market_ytd,KR,3650000,"11 мес. 2026: Корея 3,65 млн (Cục Du lịch)",1
+VN,2026-11,market_ytd,RU,1370000,"11 мес. 2026: Россия 1,37 млн (Cục Du lịch)",1
+VN,2026-11,market_ytd,TW,1170000,"11 мес. 2026: Тайвань 1,17 млн (Cục Du lịch)",1
+CXR,2026-10,international,ALL,685000,"Khánh Hòa: >685 тыс. международных в окт. 2026 (baophapluat.vn)",1
+CXR,2026-11,international,ALL,640000,"Sở VHTTDL Khánh Hòa 01.12.2026: >640 тыс. международных (vneconomy.vn)",1
+CXR,2026-06,share,KR,40,"Sở VHTTDL Khánh Hòa, 6 мес. 2026: Корея ~40% международных",
+CXR,2026-06,share,CN,12,"Sở VHTTDL Khánh Hòa, 6 мес. 2026: Китай ~12%",
+CXR,2026-11,international_ytd,ALL,8500000,"Khánh Hòa 11 мес. 2026: >8,5 млн международных (baovanhoa.vn)",1
+CXR,2026-11,domestic_ytd,ALL,14200000,"Khánh Hòa 11 мес. 2026: всего >22,7 млн − 8,5 млн международных (baovanhoa.vn)",1
+VN,2025-12,international_ytd,ALL,21170000,"Cục Thống kê: 21,17 млн за 2025 год (tradingeconomics.com)",0
+VN,2019-12,international_ytd,ALL,18009000,"UN Tourism / Cục Thống kê: 18,009 млн за 2019 год",0

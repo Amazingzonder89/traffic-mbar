@@ -21,8 +21,21 @@ def bootstrap(backtest: bool = True):
     t = time.time()
     seed_reference()
     seed_demo()
+    load_official_seed()
     rebuild_all(run_backtest=backtest)
     logging.info("bootstrap done in %.0fs", time.time() - t)
+
+
+def load_official_seed():
+    """Verified official figures (with sources) shipped in the repo, then calibrate the demo history to them.
+    On the server, `official` backfills full history from NSO automatically and replaces both."""
+    from .ingest.seed import calibrate_demo
+    from .ingest.stats_csv import import_csv
+
+    p = Path(__file__).resolve().parent.parent / "templates" / "official_seed.csv"
+    rep = import_csv(p.read_text(encoding="utf-8"), source_id="official_seed")
+    logging.info("official seed: %s rows, %s errors", rep.written, len(rep.errors))
+    calibrate_demo()
 
 
 def export(out_dir: str):
@@ -41,6 +54,12 @@ if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "bootstrap"
     if cmd == "bootstrap":
         bootstrap("--no-backtest" not in sys.argv)
+        if "--with-official" in sys.argv:  # on the server: full automatic backfill from NSO, then rebuild
+            from .ingest import official
+            from .report import rebuild_all
+
+            logging.info("official backfill: %s", official.collect_all())
+            rebuild_all()
     elif cmd == "forecast":
         from .report import rebuild_all
 
@@ -56,6 +75,10 @@ if __name__ == "__main__":
         print(f"rows={rep.rows} written={rep.written}")
         for e in rep.errors + rep.warnings:
             print(" ", e)
+    elif cmd == "official":
+        from .ingest import official
+
+        print(official.collect_all())
     elif cmd == "signals":
         from .ingest.signals_live import fetch_all
 

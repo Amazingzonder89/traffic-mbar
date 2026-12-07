@@ -128,3 +128,59 @@ def _seed_demo_signals(db, cities, yesterday, last_month, now):
                          summary_ru=sru, summary_en=sen, source_id="demo_news"))
     for sid in ("demo_signals", "demo_market"):
         db.get(Source, sid).last_success_at = now
+
+
+def calibrate_demo() -> dict:
+    """Until full official history is collected, scale the synthetic history to the official anchors we have
+    (monthly values and year-to-date totals), so a few real months do not sit on top of a demo series of a
+    different size. Ratios are medians over anchors per (scope, type) and per market. Real rows are untouched."""
+    import numpy as np
+    out = {}
+    with SessionLocal() as db:
+        def demo_rows(cid, vt):
+            return db.scalars(select(VisitorStat).where(VisitorStat.city_id.is_(None) if cid is None else VisitorStat.city_id == cid,
+                                                        VisitorStat.visitors_type == vt, VisitorStat.period_type == "month",
+                                                        VisitorStat.source_id == "demo_stats")).all()
+        keys = db.execute(select(VisitorStat.city_id, VisitorStat.visitors_type).where(~VisitorStat.source_id.like("demo%"))
+                          .distinct()).all()
+        for cid, vt in keys:
+            demo = {r.period: r for r in demo_rows(cid, vt)}
+            if not demo:
+                continue
+            ratios = []
+            for r in db.scalars(select(VisitorStat).where(VisitorStat.city_id.is_(None) if cid is None else VisitorStat.city_id == cid,
+                                                          VisitorStat.visitors_type == vt, ~VisitorStat.source_id.like("demo%"))):
+                if r.period_type == "month" and r.period in demo and demo[r.period].value > 0:
+                    ratios.append(r.value / demo[r.period].value)
+                elif r.period_type == "ytd":
+                    s_ = sum(demo[p].value for p in demo if p.year == r.period.year and p.month <= r.period.month)
+                    if s_ > 0:
+                        ratios += [r.value / s_] * 3  # a year-to-date total is worth several single months
+            if ratios:
+                k = float(np.median(ratios))
+                for row in demo.values():
+                    row.value = round(row.value * k)
+                out[(cid, vt)] = round(k, 3)
+        # markets: monthly anchors + year-to-date anchors
+        for mk in {m for (m,) in db.execute(select(MarketArrival.market).where(~MarketArrival.source_id.like("demo%")).distinct())}:
+            demo = {r.period: r for r in db.scalars(select(MarketArrival).where(MarketArrival.market == mk, MarketArrival.scope == "VN",
+                                                                                MarketArrival.source_id == "demo_market"))}
+            if not demo:
+                continue
+            ratios = []
+            for r in db.scalars(select(MarketArrival).where(MarketArrival.market == mk, MarketArrival.scope == "VN",
+                                                            ~MarketArrival.source_id.like("demo%"), MarketArrival.source_id != "nso_annual")):
+                if r.source_id.endswith("_ytd"):
+                    s_ = sum(demo[p].value for p in demo if p.year == r.period.year and p.month <= r.period.month)
+                    if s_ > 0:
+                        ratios.append(r.value / s_)
+                elif r.period in demo and demo[r.period].value > 0:
+                    ratios.append(r.value / demo[r.period].value)
+            if ratios:
+                k = float(np.median(ratios))
+                for row in demo.values():
+                    row.value = round(row.value * k)
+                out[mk] = round(k, 3)
+        db.commit()
+    log.info("demo calibrated to official anchors: %s", out)
+    return out

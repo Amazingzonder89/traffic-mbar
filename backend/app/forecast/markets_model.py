@@ -164,7 +164,8 @@ def surprise_features(st: SignalStore, m: str, t: pd.Timestamp, horizon: int = 3
 def fit_elasticities(db, st: SignalStore) -> Fit:
     """Pooled ridge towards priors on monthly market 'surprises' (post-COVID months only)."""
     rows = db.execute(select(MarketArrival.market, MarketArrival.period, MarketArrival.value, MarketArrival.source_id,
-                             MarketArrival.id).where(MarketArrival.scope == "VN")).all()
+                             MarketArrival.id).where(MarketArrival.scope == "VN", ~MarketArrival.source_id.like("%_ytd"),
+                                                     MarketArrival.source_id != "nso_annual")).all()
     X, y = [], []
     if rows:
         df = pd.DataFrame(rows, columns=["m", "p", "v", "src", "id"])
@@ -219,7 +220,8 @@ def market_mix(db, city_id: int | None, iata: str, flights_by_country: pd.Series
                 mix[m] = float(sum(intl.get(cc, 0.0) for cc in cfg["origins"]) / tot)
             return {m: v for m, v in mix.items() if v > 0}, "flights"
     rows = db.execute(select(MarketArrival.market, MarketArrival.value, MarketArrival.period)
-                      .where(MarketArrival.scope == "VN")).all()
+                      .where(MarketArrival.scope == "VN", ~MarketArrival.source_id.like("%_ytd"),
+                             MarketArrival.source_id != "nso_annual")).all()
     if not rows:
         return {}, "none"
     df = pd.DataFrame(rows, columns=["m", "v", "p"])

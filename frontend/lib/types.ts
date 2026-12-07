@@ -42,7 +42,7 @@ export interface HeatCell { v: number; dev: number | null; est: boolean }
 export interface Report {
   scope: string; kind: "city" | "country"; state: "ok" | "partial" | "empty";
   city: { iata: string; name: L10n; province?: string; lat?: number; lon?: number; tier: "full" | "partial" };
-  generated_at: string; data_mode: "demo" | "live"; stale_after_hours: number; sources: SourceInfo[];
+  generated_at: string; data_mode: "demo" | "mixed" | "live"; stale_after_hours: number; sources: SourceInfo[];
   partial_reason?: L10n; metric?: "international";
   history?: { monthly: MonthRow[]; annual: { year: number; total: number; complete: boolean }[];
     cagr: { from: number; to: number; pct: number } | null; yoy_last_month: number | null; last_period: string };
@@ -59,5 +59,5 @@ export interface Report {
 export interface CityIndexRow { iata: string; name: L10n; province: string; lat: number; lon: number; tier: "full" | "partial";
   state: string; spark: number[]; forecast_30d: number | null; yoy_pct: number | null; direction: Direction | null;
   heat_pct: number | null; last_12m: number | null }
-export interface CityIndex { generated_at: string; cities: CityIndexRow[]; data_mode: "demo" | "live";
+export interface CityIndex { generated_at: string; cities: CityIndexRow[]; data_mode: "demo" | "mixed" | "live";
   country: { forecast_30d: number; yoy_pct: number | null; direction: Direction } }

@@ -15,6 +15,9 @@ celery.conf.beat_schedule = {
     # AeroDataBox (optional, free tier): hourly tick, calls only at 00/12 for the configured airports, budget-capped
     "flights": {"task": "app.tasks.fetch_flights", "schedule": crontab(minute=5)},
     "rss": {"task": "app.tasks.collect_rss", "schedule": crontab(minute="*/30")},
+    # official statistics: NSO reports appear ~3rd–6th of the month; checking daily costs one cached request
+    "official": {"task": "app.tasks.fetch_official", "schedule": crontab(hour=6, minute=10)},
+    "provinces": {"task": "app.tasks.fetch_provinces", "schedule": crontab(minute=20, hour="*/6")},
     "signals": {"task": "app.tasks.fetch_signals", "schedule": crontab(hour=3, minute=40)},  # weather, FX, GDELT, search
     "forecast": {"task": "app.tasks.rebuild_reports", "schedule": crontab(hour=4, minute=40)},
 }
@@ -34,6 +37,24 @@ def collect_rss():
     from .ingest import rss
 
     rss.collect()
+
+
+@celery.task
+def fetch_official():
+    from .ingest import official
+
+    res = official.collect_nso(since=__import__("datetime").date.today().replace(day=1) - __import__("datetime").timedelta(days=120))
+    official.collect_pxweb_annual()
+    if res.get("saved"):
+        rebuild_reports.delay()  # new month published → models refit (fingerprint changed)
+
+
+@celery.task
+def fetch_provinces():
+    from .ingest import official
+
+    if official.collect_provinces().get("saved"):
+        rebuild_reports.delay()
 
 
 @celery.task

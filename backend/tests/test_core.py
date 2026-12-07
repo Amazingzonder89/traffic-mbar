@@ -67,3 +67,36 @@ def test_news_classifier():
     c = classify("Bão số 13 đổ bộ Khánh Hòa, hủy nhiều chuyến bay", "Du lịch bị ảnh hưởng.")
     assert c.event_type == "weather" and c.impact < 0 and c.half_life_days == 5, c
     assert classify("Giá vàng hôm nay", "Thị trường vàng") is None
+
+
+def test_official_parsers():
+    from app.ingest.official import parse_nso_report, parse_province_news, vi_number
+    assert vi_number("2,02", "triệu") == 2_020_000 and vi_number("640.000", None) == 640_000 and vi_number("864", "nghìn") == 864_000
+    txt = ("<p>Khách quốc tế đến nước ta tháng 11/2026 ước đạt 2,02 triệu lượt người, tăng 8,9% so với tháng trước.</p>"
+           "<p>Tính chung 11 tháng năm 2026, khách đến từ Trung Quốc đạt 4,82 triệu lượt người; Hàn Quốc đạt 3,65 triệu lượt; "
+           "Liên bang Nga đạt 1,37 triệu lượt.</p>")
+    f = parse_nso_report(txt)
+    tot = [x for x in f if x.metric == "international"]
+    assert tot and tot[0].value == 2_020_000 and tot[0].period.month == 11
+    ytd = {x.market: x.value for x in f if x.metric == "market_ytd"}
+    assert ytd == {"CN": 4_820_000, "KR": 3_650_000, "RU": 1_370_000}, ytd
+    p = parse_province_news("Ngày 1/12, Sở Văn hóa, Thể thao và Du lịch Khánh Hòa cho biết, trong tháng 11/2026, tổng lượt khách du lịch "
+                            "đến tỉnh ước đạt hơn 1 triệu lượt, tăng 56,9%. Trong đó, khách quốc tế đạt hơn 640.000 lượt, tăng 63,1%.")
+    got = {x.metric: x.value for x in p}
+    assert got.get("international") == 640_000, p
+    p2 = parse_province_news("Trong tháng 11/2026, Khánh Hòa: tổng lượt khách du lịch đến tỉnh ước đạt hơn 1 triệu lượt, khách quốc tế đạt hơn 640.000 lượt.")
+    got2 = {x.metric: x.value for x in p2}
+    assert got2 == {"international": 640_000, "total": 1_000_000}, p2
+
+
+def test_official_real_phrasings():
+    from datetime import date
+    from app.ingest.official import parse_nso_report
+    cases = [
+        ("Trong tháng 8/2026, khách quốc tế đến Việt Nam ước đạt 1,99 triệu lượt người, tăng 19,7% so với tháng trước.", date(2026, 9, 3), (2026, 8, 1_990_000)),
+        ("Tháng 11/2023, khách quốc tế đến Việt Nam đạt hơn 1,2 triệu lượt khách, tăng gần 11% so với tháng trước.", date(2023, 12, 3), (2023, 11, 1_200_000)),
+        ("Theo số liệu từ Cục Thống kê, trong tháng 11, khách quốc tế đến Việt Nam đạt gần 1,98 triệu lượt, tăng 14%.", date(2025, 12, 6), (2025, 11, 1_980_000)),
+    ]
+    for text, pub, (y, m, v) in cases:
+        f = [x for x in parse_nso_report(text, "", pub) if x.metric == "international"]
+        assert f and (f[0].period.year, f[0].period.month, f[0].value) == (y, m, v), (text, f)

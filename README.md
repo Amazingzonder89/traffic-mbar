@@ -55,12 +55,12 @@ npm run build:static                         # статический сайт �
 ```bash
 cp .env.example .env    # задать API_KEYS / API_KEY и ключи источников
 docker compose up -d --build
-docker compose exec api python -m app.cli bootstrap
+docker compose exec api python -m app.cli bootstrap --with-official   # + автоматическая дозагрузка всей официальной истории
 sudo cp deploy/nginx.conf /etc/nginx/sites-available/traffic.mbar.vn && sudo ln -s ../sites-available/traffic.mbar.vn /etc/nginx/sites-enabled/
 sudo certbot --nginx -d traffic.mbar.vn && sudo nginx -s reload
 ```
 
 DNS: A-запись `traffic` → IP сервера.
-Расписание (Celery beat, Asia/Ho_Chi_Minh): RSS каждые 30 мин; сигналы 03:40 (маршруты — по понедельникам); пересчёт отчётов 04:40; AeroDataBox (если задан ключ бесплатного тарифа) — 00:05 и 12:05.
+Расписание (Celery beat, Asia/Ho_Chi_Minh): официальная статистика NSO 06:10 ежедневно, провинции каждые 6 ч (без ручной загрузки); RSS каждые 30 мин; сигналы 03:40 (маршруты — по понедельникам); пересчёт отчётов 04:40; AeroDataBox (если задан ключ бесплатного тарифа) — 00:05 и 12:05.
 Новый город = строка в `backend/app/ingest/reference.py` (или в таблице `city`) — код не меняется; страница города появляется после ночной пересборки фронтенда (`docker compose build web && docker compose up -d web`).
 

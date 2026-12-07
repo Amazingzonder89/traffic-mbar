@@ -38,7 +38,7 @@ def monthly_stats(db, city_id: int | None) -> pd.DataFrame:
             piv[col] = 0.0
     piv["total"] = piv["international"] + piv["domestic"]
     piv["is_estimate"] = df.groupby("period")["est"].max().astype(bool)
-    piv["demo"] = df.groupby("period")["prio"].min() == 0
+    piv["demo"] = df.groupby("period")["prio"].max() == 0  # a month is demo only if no real source covers it
     piv.index = pd.to_datetime(piv.index)
     return piv.sort_index()
 

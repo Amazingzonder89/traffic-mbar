@@ -31,7 +31,7 @@ from ..db import SessionLocal
 from ..models import City, CityMarketShare, MarketArrival, Source, VisitorStat
 from .markets import MARKETS
 
-METRICS = {"international", "domestic", "total", "market", "share"}
+METRICS = {"international", "domestic", "total", "market", "market_ytd", "share", "international_ytd", "domestic_ytd"}
 
 
 @dataclass
@@ -49,12 +49,13 @@ def _num(s: str) -> float:
     return float(s.replace(",", ""))
 
 
-def import_csv(text: str, dry_run: bool = False) -> ImportReport:
+def import_csv(text: str, dry_run: bool = False, source_id: str = "csv_upload") -> ImportReport:
     rep = ImportReport()
     with SessionLocal() as db:
         cities = {c.iata: c for c in db.scalars(select(City))}
-        if not db.get(Source, "csv_upload"):
-            db.add(Source(id="csv_upload", name="Загрузка статистики (CSV)", kind="stats"))
+        if not db.get(Source, source_id):
+            db.add(Source(id=source_id, name="Загрузка статистики (CSV)", kind="stats"))
+            db.flush()
         for i, r in enumerate(csv.DictReader(io.StringIO(text.lstrip("﻿"))), start=2):
             rep.rows += 1
             try:
@@ -78,21 +79,35 @@ def import_csv(text: str, dry_run: bool = False) -> ImportReport:
                 if metric in ("international", "domestic"):
                     cid = None if scope == "VN" else cities[scope].id
                     ex = db.scalar(select(VisitorStat).filter_by(city_id=cid, period_type="month", period=period,
-                                                                 visitors_type=metric, source_id="csv_upload"))
+                                                                 visitors_type=metric, source_id=source_id))
                     if ex:
                         ex.value, ex.is_estimate = value, est
                     else:
                         db.add(VisitorStat(city_id=cid, period_type="month", period=period, visitors_type=metric,
-                                           value=value, is_estimate=est, source_id="csv_upload"))
+                                           value=value, is_estimate=est, source_id=source_id))
+                elif metric in ("international_ytd", "domestic_ytd"):
+                    # year-to-date anchors: used to calibrate estimated history, never drawn as a month
+                    cid = None if scope == "VN" else cities[scope].id
+                    vt = metric.replace("_ytd", "")
+                    ex = db.scalar(select(VisitorStat).filter_by(city_id=cid, period_type="ytd", period=period,
+                                                                 visitors_type=vt, source_id=source_id))
+                    if ex:
+                        ex.value = value
+                    else:
+                        db.add(VisitorStat(city_id=cid, period_type="ytd", period=period, visitors_type=vt, value=value,
+                                           is_estimate=est, source_id=source_id))
                 elif metric == "total":
                     rep.warnings.append(f"строка {i}: total сохранён только для сверки — для прогноза нужны international и domestic")
                     continue
                 elif metric == "market":
-                    ex = db.scalar(select(MarketArrival).filter_by(scope=scope, market=market, period=period, source_id="csv_upload"))
+                    ex = db.scalar(select(MarketArrival).filter_by(scope=scope, market=market, period=period, source_id=source_id))
                     if ex:
                         ex.value, ex.is_estimate = value, est
                     else:
-                        db.add(MarketArrival(scope=scope, market=market, period=period, value=value, is_estimate=est, source_id="csv_upload"))
+                        db.add(MarketArrival(scope=scope, market=market, period=period, value=value, is_estimate=est, source_id=source_id))
+                elif metric == "market_ytd":
+                    from .official import Fact, _save_ytd
+                    _save_ytd(db, Fact("VN", period, "market_ytd", value, market=market, months_ytd=period.month), source_id)
                 elif metric == "share":
                     if scope == "VN":
                         raise ValueError("share задаётся для города, не для VN")
@@ -110,13 +125,13 @@ def import_csv(text: str, dry_run: bool = False) -> ImportReport:
             if rep.errors and not dry_run:
                 rep.written = 0
         else:
-            db.get(Source, "csv_upload").last_success_at = __import__("datetime").datetime.utcnow()
+            db.get(Source, source_id).last_success_at = __import__("datetime").datetime.utcnow()
             db.commit()
             # a series stitched from demo history and a few real months is misleading — say so
             for c in [None, *cities.values()]:
                 cid = None if c is None else c.id
                 real = db.scalar(select(func.count(VisitorStat.id)).where(VisitorStat.city_id.is_(cid) if cid is None else VisitorStat.city_id == cid,
-                                                                    VisitorStat.source_id == "csv_upload"))
+                                                                    VisitorStat.source_id == source_id))
                 if real and real < 36 * 2:
                     rep.warnings.append(f"{'VN' if c is None else c.iata}: реальных месяцев {(real + 1) // 2} — загрузите историю минимум за 3 года, "
                                         "иначе остальные месяцы ряда останутся демо")
