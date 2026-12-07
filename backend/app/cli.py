@@ -1,4 +1,4 @@
-"""CLI: python -m app.cli bootstrap | ingest | signals | forecast | import-stats <file.csv> [--dry-run] | export <dir>"""
+"""CLI: python -m app.cli bootstrap [--with-official] | migrate | daily | official | provinces | rss | signals | forecast | status | import-stats <file.csv> [--dry-run] | export <dir>"""
 from __future__ import annotations
 
 import json
@@ -8,6 +8,8 @@ import time
 from pathlib import Path
 
 from sqlalchemy import select
+
+from sqlalchemy import select  # noqa: E402
 
 from .db import SessionLocal
 
@@ -36,6 +38,27 @@ def load_official_seed():
     rep = import_csv(p.read_text(encoding="utf-8"), source_id="official_seed")
     logging.info("official seed: %s rows, %s errors", rep.written, len(rep.errors))
     calibrate_demo()
+
+
+def status():
+    """Health summary for the owner: when each source last worked, report age, quarantined values. No secrets."""
+    from datetime import datetime
+
+    from .models import ReportCache, Source
+    with SessionLocal() as db:
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        print("Источники:")
+        for s in db.scalars(select(Source).order_by(Source.kind, Source.id)):
+            if s.id.startswith("demo") or s.id.endswith("_ytd"):
+                continue
+            ok = s.last_success_at
+            err = s.last_error_at and (not ok or s.last_error_at > ok)
+            age = f"{(now - ok.replace(tzinfo=None)).total_seconds() / 3600:.0f} ч назад" if ok else "ещё не было"
+            mark = "ОШИБКА" if err else ("ок    " if ok else "—     ")
+            print(f"  {mark}  {s.name}: {age}" + (f" — {s.last_error[:120]}" if err else ""))
+        rc = db.get(ReportCache, "INDEX")
+        if rc:
+            print(f"Отчёты пересчитаны: {(now - rc.built_at.replace(tzinfo=None)).total_seconds() / 3600:.0f} ч назад, режим данных: {rc.payload.get('data_mode')}")
 
 
 def export(out_dir: str):
@@ -75,6 +98,39 @@ if __name__ == "__main__":
         print(f"rows={rep.rows} written={rep.written}")
         for e in rep.errors + rep.warnings:
             print(" ", e)
+    elif cmd == "migrate":
+        from .db import init_db
+        from .ingest.seed import seed_reference
+
+        init_db()
+        seed_reference()  # new cities / sources from reference.py; data is untouched
+        print("ok")
+    elif cmd == "rss":
+        from .ingest import rss
+
+        print("rss events:", rss.collect())
+    elif cmd == "provinces":
+        from .ingest import official
+
+        r = official.collect_provinces()
+        print({k: (v if k != "rejected" else len(v)) for k, v in r.items()})
+        if r.get("saved"):
+            from .report import rebuild_all
+            rebuild_all()
+    elif cmd == "daily":  # signals → official check → reports (models refit only if data changed)
+        from .config import get_settings
+        from .ingest import official
+        from .report import rebuild_all
+
+        if get_settings().live_signals:
+            from .ingest.signals_live import fetch_all
+            logging.info("signals: %s", fetch_all())
+        res = official.collect_nso(since=__import__("datetime").date.today().replace(day=1) - __import__("datetime").timedelta(days=120))
+        logging.info("nso: posts=%s saved=%s quarantined=%s", res["posts"], res["saved"], len(res["rejected"]))
+        official.collect_pxweb_annual()
+        rebuild_all()
+    elif cmd == "status":
+        status()
     elif cmd == "official":
         from .ingest import official
 

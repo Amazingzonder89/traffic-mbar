@@ -149,6 +149,7 @@ def fetch_weather(days_back: int = 30) -> int:
                            {"lat": round(city.lat, 2), "lon": round(city.lon, 2)}, ttl=3 * 3600)
             n += upsert(db, f"wx:{city.iata}:rain", [(d, x["precip"]) for d, x in parse_met_daily(met).items() if d >= today],
                         "met_norway", True)
+        _mark(db, "nasa_power")
         return n
     return _run("met_norway", job)
 
