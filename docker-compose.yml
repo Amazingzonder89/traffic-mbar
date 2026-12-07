@@ -1,0 +1,38 @@
+# traffic.mbar.vn — one host, behind the existing nginx of mbar.vn (see deploy/nginx.conf)
+services:
+  db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: traffic, POSTGRES_PASSWORD: traffic, POSTGRES_DB: traffic }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    restart: unless-stopped
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+  api:
+    build: ./backend
+    env_file: .env
+    depends_on: [db, redis]
+    ports: ["127.0.0.1:8100:8000"]
+    restart: unless-stopped
+  worker:
+    build: ./backend
+    env_file: .env
+    command: celery -A app.tasks worker -l info --concurrency 1
+    depends_on: [db, redis]
+    restart: unless-stopped
+  beat:
+    build: ./backend
+    env_file: .env
+    command: celery -A app.tasks beat -l info
+    depends_on: [redis]
+    restart: unless-stopped
+  web:
+    build:
+      context: ./frontend
+      args: { API_URL: http://api:8000, API_KEY: "${API_KEY}" }
+    env_file: .env
+    depends_on: [api]
+    ports: ["127.0.0.1:3100:3000"]
+    restart: unless-stopped
+volumes:
+  pgdata:

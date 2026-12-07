@@ -1,0 +1,87 @@
+@import "@fontsource-variable/literata/index.css";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Tokens. Light = «известняк Халонга», dark = «ночное море». RGB triplets for Tailwind alpha. ── */
+:root {
+  --bg: 236 232 223;        /* #ECE8DF limestone */
+  --surface: 247 245 239;   /* #F7F5EF */
+  --sunken: 227 222 210;    /* #E3DED2 */
+  --line: 211 205 191;      /* #D3CDBF */
+  --ink: 27 43 47;          /* #1B2B2F sea ink */
+  --muted: 86 102 106;      /* #56666A  5.6:1 on surface */
+  --faint: 138 148 150;     /* decorative only */
+  --accent: 11 92 94;       /* #0B5C5E Hạ Long teal */
+  --accent-ink: 11 92 94;
+  --on-accent: 247 245 239;
+  --lantern: 196 122 18;    /* #C47A12 Hội An lantern amber */
+  --positive: 10 107 86;    /* #0A6B56 */
+  --negative: 168 69 42;    /* #A8452A */
+  --warning: 154 91 0;      /* #9A5B00 */
+  --info: 63 78 154;
+  --s1: 0 144 124;          /* series — validated: dataviz validate_palette light */
+  --s2: 196 122 18;
+  --s3: 91 79 168;
+  --shadow: 27 43 47;
+  --dur-fast: 150ms; --dur-base: 220ms; --dur-slow: 420ms;
+  --ease-tide: cubic-bezier(.22,.8,.24,1);
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  --bg: 14 26 30;           /* #0E1A1E */
+  --surface: 21 35 42;      /* #15232A */
+  --sunken: 11 21 25;
+  --line: 42 59 65;
+  --ink: 231 226 214;
+  --muted: 163 175 174;
+  --faint: 108 122 123;
+  --accent: 92 194 182;
+  --accent-ink: 127 211 200;
+  --on-accent: 14 26 30;
+  --lantern: 227 166 69;
+  --positive: 92 201 168;
+  --negative: 240 138 106;
+  --warning: 232 178 90;
+  --info: 159 168 240;
+  --s1: 20 169 157;         /* validated: dataviz validate_palette dark */
+  --s2: 204 141 34;
+  --s3: 134 118 224;
+  --shadow: 0 0 0;
+  color-scheme: dark;
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-bg text-ink font-sans antialiased; font-feature-settings: "kern"; }
+  h1, h2, h3 { @apply font-display; font-optical-sizing: auto; letter-spacing: -0.01em; }
+  :focus-visible { outline: 2px solid rgb(var(--accent)); outline-offset: 2px; border-radius: 4px; }
+  ::selection { background: rgb(var(--lantern) / .3); }
+}
+@layer utilities {
+  .num { font-variant-numeric: tabular-nums lining-nums; }
+  .text-pretty { text-wrap: pretty; }
+  .measure { max-width: 64ch; }
+}
+
+/* Skeleton: a slow tide-wash, not a spinner */
+.skeleton { background: linear-gradient(90deg, rgb(var(--sunken)) 0%, rgb(var(--line) / .6) 50%, rgb(var(--sunken)) 100%);
+  background-size: 200% 100%; animation: wash 1.6s var(--ease-tide) infinite; border-radius: 6px; }
+@keyframes wash { from { background-position: 100% 0 } to { background-position: -100% 0 } }
+
+/* Forecast envelope «подсвечивание» on horizon switch */
+.envelope-flash { animation: flash var(--dur-base) var(--ease-tide); }
+@keyframes flash { from { opacity: .35 } to { opacity: 1 } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important; scroll-behavior: auto !important; }
+}
+
+/* Recharts: strip library defaults, everything from tokens */
+.recharts-cartesian-grid line { stroke: rgb(var(--line)); }
+.recharts-text { fill: rgb(var(--muted)); font-size: 12px; font-family: "IBM Plex Sans", system-ui, sans-serif; }
+.recharts-surface:focus, .recharts-wrapper:focus, .recharts-sector:focus { outline: none; }

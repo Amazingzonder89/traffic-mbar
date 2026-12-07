@@ -1,0 +1,41 @@
+export type Lang = "ru" | "en";
+export type L10n<T = string> = { ru: T; en: T; vi?: T };
+export type Direction = "up" | "down" | "flat";
+
+export interface Driver { key: string; kind: "holiday" | "season" | "trend"; pct: number; label_ru: string; label_en: string }
+export interface ChartPoint { t: string; actual?: number | null; forecast?: number | null; lo80?: number | null; hi80?: number | null;
+  lo95?: number | null; hi95?: number | null; last_year?: number | null; partial?: boolean }
+export interface Horizon {
+  start: string; end: string; point: number; lo80: number; hi80: number; lo95: number; hi95: number; halfwidth_pct: number;
+  last_year: number | null; normal: number | null; yoy_pct: number | null; vs_normal_pct: number | null;
+  direction: Direction; verdict: L10n; drivers: Driver[];
+  reliability: { mape: number | null; low: boolean; threshold: number; calibrated: boolean };
+  summary: L10n; recommendations: L10n<string[]>; text_kind: "template" | "llm";
+  chart: { granularity: "day" | "week"; unit: "per_day" | "per_day_avg"; today: string; points: ChartPoint[] };
+}
+export interface SourceInfo { id: string; name: string; kind: string; demo: boolean; updated_at: string | null; error: boolean }
+export interface NewsItem { id: number; date: string; type: "visa" | "flights" | "festival" | "weather" | "macro"; impact: number;
+  title: L10n; summary: L10n; url: string; source: string; demo: boolean }
+export interface MonthRow { period: string; international: number; domestic: number; total: number; estimate: boolean }
+export interface HeatCell { v: number; dev: number | null; est: boolean }
+export interface Report {
+  scope: string; kind: "city" | "country"; state: "ok" | "partial" | "empty";
+  city: { iata: string; name: L10n; province?: string; lat?: number; lon?: number; tier: "full" | "partial" };
+  generated_at: string; data_mode: "demo" | "live"; stale_after_hours: number; sources: SourceInfo[];
+  partial_reason?: L10n; metric?: "international";
+  history?: { monthly: MonthRow[]; annual: { year: number; total: number; complete: boolean }[];
+    cagr: { from: number; to: number; pct: number } | null; yoy_last_month: number | null; last_period: string };
+  seasonality?: { grid: { year: number; months: (HeatCell | null)[] }[]; index: Record<string, number> };
+  horizons?: Record<"7" | "30" | "90", Horizon>;
+  kpis?: { yoy_30d_pct?: number | null; seasonal_index?: number; airport_7d_yoy_pct?: number | null; events_30d?: number;
+    last_30d?: number; yoy_last_month_pct?: number | null; cities_tracked?: number; full_cities?: number };
+  flights?: { daily: { t: string; flights: number }[]; by_country_30d: { code: string; name: L10n; flights: number; share: number }[];
+    totals: Record<"7" | "30" | "90", { flights: number; yoy_pct: number | null }>; international_share_30d: number; updated_to: string } | null;
+  news: NewsItem[];
+  top_cities?: { iata: string; name: L10n; tier: string; last_12m: number; yoy_pct: number | null; spark: number[]; estimate: boolean }[];
+}
+export interface CityIndexRow { iata: string; name: L10n; province: string; lat: number; lon: number; tier: "full" | "partial";
+  state: string; spark: number[]; forecast_30d: number | null; yoy_pct: number | null; direction: Direction | null;
+  heat_pct: number | null; last_12m: number | null }
+export interface CityIndex { generated_at: string; cities: CityIndexRow[]; data_mode: "demo" | "live";
+  country: { forecast_30d: number; yoy_pct: number | null; direction: Direction } }

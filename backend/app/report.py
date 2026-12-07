@@ -1,0 +1,373 @@
+"""Batch report builder: forecasts + aggregates → materialised JSON in `report_cache` (ТЗ §4, §7).
+
+The online API only ever reads `report_cache`; nothing here runs on a user request.
+One payload per scope holds all horizons and both languages, so the UI switches horizon/language
+without another request.
+"""
+from __future__ import annotations
+
+import logging
+import math
+from datetime import date, datetime, timedelta
+
+import numpy as np
+import pandas as pd
+from sqlalchemy import select
+
+from .config import get_settings
+from .db import SessionLocal
+from .forecast import model as fm
+from .forecast.series import build_daily, daily_flights, flights_by_country, holidays_df, monthly_stats
+from .ingest.reference import COUNTRY_NAMES
+from .models import City, Forecast, Holiday, NewsEvent, ReportCache, Source
+from .nlg import templates as T
+
+log = logging.getLogger(__name__)
+WEEKDAYS = [("понедельник", "Monday"), ("вторник", "Tuesday"), ("среда", "Wednesday"), ("четверг", "Thursday"),
+            ("пятница", "Friday"), ("суббота", "Saturday"), ("воскресенье", "Sunday")]
+COVID_YEARS = {2020, 2021, 2022}
+
+
+def _r(x, nd=0):
+    if x is None or (isinstance(x, float) and (math.isnan(x) or math.isinf(x))):
+        return None
+    return round(float(x), nd) if nd else int(round(float(x)))
+
+
+def _pct(a, b):
+    return None if not b else (a / b - 1) * 100
+
+
+def _window_sum(s: pd.Series, start: pd.Timestamp, days: int) -> float | None:
+    idx = pd.date_range(start, periods=days, freq="D")
+    v = s.reindex(idx)
+    return None if v.isna().any() else float(v.sum())
+
+
+def _normal(s: pd.Series, start: pd.Timestamp, days: int) -> float | None:
+    """Mean of the same window over the last 3 non-COVID years."""
+    vals = []
+    for k in range(1, 6):
+        st = start - pd.DateOffset(years=k)
+        if st.year in COVID_YEARS:
+            continue
+        v = _window_sum(s, st, days)
+        if v is not None:
+            vals.append(v)
+        if len(vals) == 3:
+            break
+    return float(np.mean(vals)) if len(vals) >= 2 else None
+
+
+def _sources(db, kinds: set[str]) -> list[dict]:
+    s = get_settings()
+    out = []
+    for src in db.scalars(select(Source)).all():
+        if src.kind not in kinds:
+            continue
+        live_has_key = {"aerodatabox": s.aerodatabox_key, "fiingroup": s.fiingroup_key}.get(src.id)
+        if not src.is_demo and not src.last_success_at and not live_has_key:
+            continue  # not connected
+        out.append({"id": src.id, "name": src.name, "kind": src.kind, "demo": src.is_demo,
+                    "updated_at": src.last_success_at.isoformat() + "Z" if src.last_success_at else None,
+                    "error": bool(src.last_error_at and (not src.last_success_at or src.last_error_at > src.last_success_at))})
+    return out
+
+
+def _history(m: pd.DataFrame, col_total: str = "total"):
+    monthly = [{"period": p.strftime("%Y-%m"), "international": _r(r["international"]), "domestic": _r(r["domestic"]),
+                "total": _r(r[col_total]), "estimate": bool(r["is_estimate"])} for p, r in m.iterrows()]
+    annual = m.groupby(m.index.year)[[col_total]].sum()
+    counts = m.groupby(m.index.year).size()
+    full_years = [y for y in annual.index if counts[y] == 12]
+    annual_list = [{"year": int(y), "total": _r(annual.loc[y, col_total]), "complete": bool(counts[y] == 12)}
+                   for y in annual.index]
+    cagr = None
+    if 2019 in full_years and full_years[-1] > 2019:
+        y1 = full_years[-1]
+        cagr = {"from": 2019, "to": int(y1),
+                "pct": _r(((annual.loc[y1, col_total] / annual.loc[2019, col_total]) ** (1 / (y1 - 2019)) - 1) * 100, 1)}
+    last = m.index.max()
+    ly = last - pd.DateOffset(years=1)
+    yoy_month = _pct(m.loc[last, col_total], m.loc[ly, col_total]) if ly in m.index else None
+    # heatmap month × year, deviation from the month's non-COVID mean
+    years = sorted(set(m.index.year))
+    normal_m = {mo: m[(m.index.month == mo) & ~m.index.year.isin(COVID_YEARS)][col_total].mean() for mo in range(1, 13)}
+    grid = []
+    for y in years:
+        row = []
+        for mo in range(1, 13):
+            ts = pd.Timestamp(y, mo, 1)
+            if ts in m.index:
+                v = m.loc[ts, col_total]
+                row.append({"v": _r(v), "dev": _r(_pct(v, normal_m[mo]), 1), "est": bool(m.loc[ts, "is_estimate"])})
+            else:
+                row.append(None)
+        grid.append({"year": int(y), "months": row})
+    overall = np.mean([v for v in normal_m.values() if v == v])
+    seasonal_index = {mo: _r(normal_m[mo] / overall, 2) for mo in range(1, 13)}
+    return {"monthly": monthly, "annual": annual_list, "cagr": cagr, "yoy_last_month": _r(yoy_month, 1),
+            "last_period": last.strftime("%Y-%m")}, {"grid": grid, "index": seasonal_index}
+
+
+def _chart(hist: pd.Series, res: fm.HorizonResult, h: int) -> dict:
+    start = pd.Timestamp(res.start)
+    if h == 90:
+        gran, back = "week", 104
+        # 7-day bins ending the day before the forecast; values = daily mean within the bin
+        pts = []
+        for k in range(back, 0, -1):
+            a = start - pd.Timedelta(days=7 * k)
+            win = hist.reindex(pd.date_range(a, periods=7, freq="D"))
+            ly = hist.reindex(pd.date_range(a - pd.DateOffset(years=1), periods=7, freq="D"))
+            pts.append({"t": a.strftime("%Y-%m-%d"), "actual": _r(win.mean()) if win.notna().all() else None,
+                        "last_year": _r(ly.mean()) if ly.notna().all() else None})
+        smp = res.samples
+        for k in range(0, 13):
+            a, b = k * 7, min(k * 7 + 7, h)
+            if a >= h:
+                break
+            mean_s = smp[a:b].mean(axis=0)
+            day0 = start + pd.Timedelta(days=a)
+            ly = hist.reindex(pd.date_range(day0 - pd.DateOffset(years=1), periods=b - a, freq="D"))
+            pts.append({"t": day0.strftime("%Y-%m-%d"), "forecast": _r(res.daily["yhat"][a:b].mean()),
+                        "lo80": _r(np.percentile(mean_s, 10)), "hi80": _r(np.percentile(mean_s, 90)),
+                        "lo95": _r(np.percentile(mean_s, 2.5)), "hi95": _r(np.percentile(mean_s, 97.5)),
+                        "last_year": _r(ly.mean()) if ly.notna().all() else None, "partial": (b - a) < 7})
+        # bridge: last actual point also starts the forecast line
+        return {"granularity": gran, "unit": "per_day_avg", "today": start.strftime("%Y-%m-%d"), "points": pts}
+    back = 56 if h == 7 else 120
+    pts = []
+    for d in pd.date_range(start - pd.Timedelta(days=back), start - pd.Timedelta(days=1), freq="D"):
+        pts.append({"t": d.strftime("%Y-%m-%d"), "actual": _r(hist.get(d)),
+                    "last_year": _r(hist.get(d - pd.DateOffset(years=1)))})
+    # display only: 3-day centred smoothing of daily band edges (per-day sample percentiles are jittery)
+    band = res.daily[["lo80", "hi80", "lo95", "hi95"]].rolling(3, center=True, min_periods=1).mean()
+    for (_, r), (_, b) in zip(res.daily.iterrows(), band.iterrows()):
+        r = r.copy()
+        r[["lo80", "hi80", "lo95", "hi95"]] = b
+        d = r["ds"]
+        pts.append({"t": d.strftime("%Y-%m-%d"), "forecast": _r(r["yhat"]), "lo80": _r(r["lo80"]), "hi80": _r(r["hi80"]),
+                    "lo95": _r(r["lo95"]), "hi95": _r(r["hi95"]), "last_year": _r(hist.get(d - pd.DateOffset(years=1)))})
+    return {"granularity": "day", "unit": "per_day", "today": start.strftime("%Y-%m-%d"), "points": pts}
+
+
+def _direction(yoy):
+    if yoy is None:
+        return "flat"
+    return "up" if yoy > 3 else "down" if yoy < -3 else "flat"
+
+
+def _news(db, city_id: int | None, limit=8):
+    q = select(NewsEvent).order_by(NewsEvent.published_at.desc()).limit(limit)
+    q = q.where((NewsEvent.city_id == city_id) | (NewsEvent.city_id.is_(None))) if city_id else q
+    return [{"id": n.id, "date": n.published_at.strftime("%Y-%m-%d"), "type": n.event_type, "impact": n.impact_score,
+             "title": {"ru": n.title_ru, "en": n.title_en}, "summary": {"ru": n.summary_ru, "en": n.summary_en},
+             "url": n.source_url, "source": n.source_name, "demo": n.source_id.startswith("demo_")}
+            for n in db.scalars(q).all()]
+
+
+def _forecast_block(db, scope: str, name: dict, hist: pd.Series, hol: pd.DataFrame, today: date,
+                    top_origin=None, bad_weather=False, run_backtest=True) -> tuple[dict, list[Forecast]]:
+    df = pd.DataFrame({"ds": hist.index, "y": hist.values})
+    m = fm.fit(df, hol)
+    names = {h.key: (h.name_ru, h.name_en) for h in db.scalars(select(Holiday)).all()}
+    res = fm.predict_horizons(m, df["ds"].max(), names)
+    mape = fm.backtest(df, hol) if run_backtest else {h: float("nan") for h in fm.HORIZONS}
+    out, rows = {}, []
+    for h, r in res.items():
+        fm.calibrate(r, mape[h])
+        start = pd.Timestamp(r.start)
+        ly = _window_sum(hist, start - pd.DateOffset(years=1), h)
+        normal = _normal(hist, start, h)
+        yoy = _pct(r.point, ly)
+        vsn = _pct(r.point, normal)
+        direction = _direction(yoy)
+        low = bool(mape[h] == mape[h] and mape[h] > fm.MAPE_WARN)
+        wk = r.daily.assign(wd=r.daily["ds"].dt.weekday).groupby("wd")["yhat"].mean()
+        pw = int(wk.idxmax()) if len(wk) else None
+        peak = {"ru": WEEKDAYS[pw][0], "en": WEEKDAYS[pw][1]} if pw is not None and h >= 7 else None
+        drivers = [{**d, "pct": _r(d["pct"], 1)} for d in r.drivers]
+        out[str(h)] = {
+            "start": r.start.isoformat(), "end": (r.start + timedelta(days=h - 1)).isoformat(),
+            "point": _r(r.point), "lo80": _r(r.lo80), "hi80": _r(r.hi80), "lo95": _r(r.lo95), "hi95": _r(r.hi95),
+            "halfwidth_pct": _r((r.hi80 - r.lo80) / 2 / max(r.point, 1) * 100, 1),
+            "last_year": _r(ly), "normal": _r(normal), "yoy_pct": _r(yoy, 1), "vs_normal_pct": _r(vsn, 1),
+            "direction": direction, "verdict": {l: T.verdict(direction, l) for l in ("ru", "en")},
+            "drivers": drivers,
+            "reliability": {"mape": _r(mape[h], 1), "low": low, "threshold": fm.MAPE_WARN, "calibrated": r.calibrated},
+            "summary": {l: T.summary(name, h, r.point, yoy, vsn, drivers, low, l) for l in ("ru", "en")},
+            "recommendations": {l: T.recommendations(direction, yoy, drivers, top_origin, bad_weather, peak, l)
+                                for l in ("ru", "en")},
+            "text_kind": "template",
+            "chart": _chart(hist, r, h),
+        }
+        rows.append(Forecast(scope=scope, target_date=r.start, horizon_days=h, point_forecast=r.point,
+                             lower_80=r.lo80, upper_80=r.hi80, lower_95=r.lo95, upper_95=r.hi95,
+                             model_version=fm.MODEL_VERSION, mape=None if mape[h] != mape[h] else mape[h],
+                             drivers_json={"drivers": drivers}))
+    return out, rows
+
+
+def _save(db, scope: str, payload: dict, forecasts: list[Forecast]):
+    for f in forecasts:
+        ex = db.scalar(select(Forecast).filter_by(scope=f.scope, target_date=f.target_date,
+                                                  horizon_days=f.horizon_days, model_version=f.model_version))
+        if ex:
+            db.delete(ex)
+            db.flush()
+        db.add(f)
+    rc = db.get(ReportCache, scope) or ReportCache(scope=scope)
+    rc.payload, rc.built_at = payload, datetime.utcnow()
+    db.merge(rc)
+    db.commit()
+
+
+def build_city(db, city: City, today: date, run_backtest=True) -> dict:
+    s = get_settings()
+    name = {"ru": city.name_ru, "en": city.name_en, "vi": city.name_vi}
+    m = monthly_stats(db, city.id)
+    payload = {
+        "scope": city.iata, "kind": "city",
+        "city": {"iata": city.iata, "name": name, "province": city.province, "lat": city.lat, "lon": city.lon,
+                 "tier": city.tier},
+        "generated_at": datetime.utcnow().isoformat() + "Z",
+        "data_mode": "demo" if s.demo_mode and not (s.aerodatabox_key and s.fiingroup_key) else "live",
+        "stale_after_hours": s.stale_hours_forecast,
+        "sources": _sources(db, {"stats", "flights", "news", "holidays"}),
+        "news": _news(db, city.id),
+    }
+    if m.empty:
+        payload["state"] = "empty"
+        return payload
+    history, season = _history(m)
+    payload["history"], payload["seasonality"] = history, season
+    hist_df = build_daily(db, city.iata, today)
+    hist = hist_df.set_index("ds")["y"]
+    fl = daily_flights(db, city.iata)
+    flights = None
+    if len(fl):
+        y = pd.Timestamp(today - timedelta(days=1))
+        def tot(days, shift=0):
+            idx = pd.date_range(y - pd.Timedelta(days=days - 1) - pd.DateOffset(years=shift), periods=days, freq="D")
+            v = fl.reindex(idx)
+            return None if v.isna().all() else float(v.fillna(0).sum())
+        by = flights_by_country(db, city.iata, today - timedelta(days=30))
+        total30 = by.sum()
+        intl = by.drop("VN", errors="ignore")
+        countries = [{"code": cc, "name": {"ru": COUNTRY_NAMES.get(cc, (cc, cc))[0], "en": COUNTRY_NAMES.get(cc, (cc, cc))[1]},
+                      "flights": _r(n), "share": _r(n / total30 * 100, 1)} for cc, n in by.head(9).items()]
+        flights = {
+            "daily": [{"t": d.strftime("%Y-%m-%d"), "flights": _r(v)} for d, v in fl[fl.index > y - pd.Timedelta(days=90)].items()],
+            "by_country_30d": countries,
+            "totals": {str(d): {"flights": _r(tot(d)), "yoy_pct": _r(_pct(tot(d) or 0, tot(d, 1)), 1)} for d in (7, 30, 90)},
+            "international_share_30d": _r(intl.sum() / max(total30, 1) * 100, 1),
+            "updated_to": y.strftime("%Y-%m-%d"),
+        }
+        top = intl.idxmax() if len(intl) else None
+        top_origin = (COUNTRY_NAMES[top][0], COUNTRY_NAMES[top][1], intl.max() / max(intl.sum(), 1) * 100) if top in COUNTRY_NAMES else None
+    else:
+        top_origin = None
+    payload["flights"] = flights
+    # KPIs
+    ytd = pd.Timestamp(today - timedelta(days=1))
+    last30 = _window_sum(hist, ytd - pd.Timedelta(days=29), 30)
+    ly30 = _window_sum(hist, ytd - pd.Timedelta(days=29) - pd.DateOffset(years=1), 30)
+    recent_news = [n for n in payload["news"] if n["date"] >= (today - timedelta(days=30)).isoformat() and abs(n["impact"]) >= 0.3]
+    payload["kpis"] = {
+        "yoy_30d_pct": _r(_pct(last30, ly30), 1) if last30 and ly30 else None,
+        "seasonal_index": season["index"][today.month],
+        "airport_7d_yoy_pct": flights["totals"]["7"]["yoy_pct"] if flights else None,
+        "events_30d": len(recent_news),
+        "last_30d": _r(last30),
+    }
+    if city.tier != "full" or not len(fl):
+        payload["state"] = "partial"
+        payload["partial_reason"] = {"ru": "Для города пока нет авиаданных — показываем только статистику (оценка по провинции). Прогноз появится после подключения аэропорта.",
+                                     "en": "No flight data for this city yet — statistics only (provincial estimate). The forecast appears once the airport is connected."}
+        return payload
+    bad_weather = any(n["type"] == "weather" and n["impact"] < 0 for n in recent_news)
+    hol = holidays_df(db, city.id)
+    payload["horizons"], rows = _forecast_block(db, city.iata, name, hist, hol, today, top_origin, bad_weather, run_backtest)
+    payload["state"] = "ok"
+    payload["_forecast_rows"] = rows
+    return payload
+
+
+def build_country(db, today: date, city_payloads: dict[str, dict], run_backtest=True) -> dict:
+    s = get_settings()
+    name = {"ru": "Вьетнам", "en": "Vietnam", "vi": "Việt Nam"}
+    m = monthly_stats(db, None)
+    history, season = _history(m, "international")
+    hist = build_daily(db, "VN", today).set_index("ds")["y"]
+    hol = holidays_df(db, None)
+    horizons, rows = _forecast_block(db, "VN", name, hist, hol, today, None, False, run_backtest)
+    cities = []
+    for iata, p in city_payloads.items():
+        mon = p.get("history", {}).get("monthly", [])
+        if not mon:
+            continue
+        last12 = mon[-12:]
+        prev12 = mon[-24:-12]
+        tot = sum(x["total"] for x in last12)
+        ptot = sum(x["total"] for x in prev12) if len(prev12) == 12 else None
+        cities.append({"iata": iata, "name": p["city"]["name"], "tier": p["city"]["tier"], "last_12m": tot,
+                       "yoy_pct": _r(_pct(tot, ptot), 1) if ptot else None,
+                       "spark": [x["total"] for x in last12], "estimate": any(x["estimate"] for x in last12)})
+    cities.sort(key=lambda c: -c["last_12m"])
+    payload = {
+        "scope": "VN", "kind": "country", "city": {"iata": "VN", "name": name, "tier": "full"},
+        "generated_at": datetime.utcnow().isoformat() + "Z",
+        "data_mode": "demo" if s.demo_mode and not s.fiingroup_key else "live",
+        "stale_after_hours": s.stale_hours_forecast,
+        "sources": _sources(db, {"stats", "holidays"}),
+        "metric": "international",
+        "history": history, "seasonality": season, "horizons": horizons, "top_cities": cities[:10],
+        "news": _news(db, None, 6), "state": "ok",
+        "kpis": {"yoy_last_month_pct": history["yoy_last_month"], "seasonal_index": season["index"][today.month],
+                 "cities_tracked": len(cities), "full_cities": sum(1 for c in cities if c["tier"] == "full")},
+    }
+    payload["_forecast_rows"] = rows
+    return payload
+
+
+def city_index(payloads: dict[str, dict]) -> list[dict]:
+    """Landing page data: one row per city with a heat value for the map."""
+    out = []
+    for iata, p in payloads.items():
+        mon = p.get("history", {}).get("monthly", [])
+        h30 = (p.get("horizons") or {}).get("30")
+        heat = h30["vs_normal_pct"] if h30 else (p.get("history") or {}).get("yoy_last_month")
+        out.append({
+            "iata": iata, "name": p["city"]["name"], "province": p["city"]["province"], "lat": p["city"]["lat"],
+            "lon": p["city"]["lon"], "tier": p["city"]["tier"], "state": p.get("state"),
+            "spark": [x["total"] for x in mon[-12:]],
+            "forecast_30d": h30["point"] if h30 else None, "yoy_pct": h30["yoy_pct"] if h30 else None,
+            "direction": h30["direction"] if h30 else None, "heat_pct": heat,
+            "last_12m": sum(x["total"] for x in mon[-12:]) if mon else None,
+        })
+    out.sort(key=lambda c: (c["tier"] != "full", -(c["last_12m"] or 0)))
+    return out
+
+
+def rebuild_all(today: date | None = None, run_backtest: bool = True) -> dict[str, dict]:
+    today = today or date.today()
+    payloads: dict[str, dict] = {}
+    with SessionLocal() as db:
+        for c in db.scalars(select(City).where(City.active)).all():
+            log.info("building %s", c.iata)
+            p = build_city(db, c, today, run_backtest)
+            rows = p.pop("_forecast_rows", [])
+            _save(db, c.iata, p, rows)
+            payloads[c.iata] = p
+        log.info("building VN")
+        vn = build_country(db, today, payloads, run_backtest)
+        rows = vn.pop("_forecast_rows", [])
+        _save(db, "VN", vn, rows)
+        idx = {"scope": "INDEX", "generated_at": datetime.utcnow().isoformat() + "Z", "cities": city_index(payloads),
+               "country": {"forecast_30d": vn["horizons"]["30"]["point"], "yoy_pct": vn["horizons"]["30"]["yoy_pct"],
+                           "direction": vn["horizons"]["30"]["direction"]},
+               "data_mode": vn["data_mode"]}
+        _save(db, "INDEX", idx, [])
+        payloads["VN"], payloads["INDEX"] = vn, idx
+    return payloads
