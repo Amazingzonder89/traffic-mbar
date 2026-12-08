@@ -7,6 +7,8 @@ import { CityPicker } from "../ui/chrome";
 import { Badge, Sparkline, Trend } from "../ui/primitives";
 import { DataStatus } from "../ui/status";
 import { VietnamMap } from "./VietnamMap";
+import { COPY } from "@/lib/explain";
+import { ArrowRight } from "lucide-react";
 
 export function Landing({ idx }: { idx: CityIndex }) {
   const { t, lang } = usePrefs();
@@ -57,6 +59,36 @@ export function Landing({ idx }: { idx: CityIndex }) {
         </ul>
         <p className="mt-3 text-xs text-muted">{lang === "ru" ? "Справа — изменение прогноза на 30 дней к тому же периоду прошлого года; для городов без прогноза — прибытия за 12 месяцев." : "Right column: 30-day forecast vs the same period last year; for cities without a forecast — arrivals over 12 months."}</p>
       </section>
+
+      <HowItWorks />
     </div>
+  );
+}
+
+function HowItWorks() {
+  const { lang } = usePrefs();
+  const c = COPY[lang];
+  const steps = [[c.step1, c.step1b], [c.step2, c.step2b], [c.step3, c.step3b], [c.step4, c.step4b]];
+  return (
+    <section aria-labelledby="how-title" className="mt-16 border-t border-line pt-10">
+      <div className="mb-8 flex flex-wrap items-baseline justify-between gap-3">
+        <h2 id="how-title" className="text-xl font-semibold">{c.howItWorks}</h2>
+        <Link href="/sources/" className="inline-flex items-center gap-1 text-sm font-medium text-accent-ink hover:underline">{c.seeSources}<ArrowRight size={14} aria-hidden /></Link>
+      </div>
+      {/* a real sequence: data flows left to right, the tide line joins the steps */}
+      <ol className="relative grid gap-8 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
+        <svg className="pointer-events-none absolute left-0 right-0 top-[1.1rem] hidden h-3 w-full lg:block" preserveAspectRatio="none" viewBox="0 0 400 12" aria-hidden>
+          <path d="M0 6 Q 12.5 0 25 6 T 50 6 T 75 6 T 100 6 T 125 6 T 150 6 T 175 6 T 200 6 T 225 6 T 250 6 T 275 6 T 300 6 T 325 6 T 350 6 T 375 6 T 400 6"
+            fill="none" stroke="rgb(var(--accent) / .35)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+        </svg>
+        {steps.map(([title, body], i) => (
+          <li key={title} className="relative">
+            <span className="relative z-10 flex h-9 w-9 items-center justify-center rounded-pill border border-accent/40 bg-bg font-display text-base font-semibold text-accent-ink num">{i + 1}</span>
+            <h3 className="mt-4 text-lg font-semibold">{title}</h3>
+            <p className="mt-1.5 text-sm leading-relaxed text-muted text-pretty">{body}</p>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }

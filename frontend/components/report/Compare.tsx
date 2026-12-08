@@ -107,7 +107,7 @@ export function Compare({ cities }: { cities: CityIndexRow[] }) {
               onMouseMove={(s) => setCursor(typeof s?.activeTooltipIndex === "number" ? s.activeTooltipIndex : null)} onMouseLeave={() => setCursor(null)}>
               <CartesianGrid vertical={false} />
               <XAxis dataKey="period" tickFormatter={(p: string) => { const [y, m] = p.split("-"); return `${t.months[+m - 1]} ${y.slice(2)}`; }} tickLine={false} axisLine={false} minTickGap={28} />
-              <YAxis tickFormatter={(x) => (mode === "index" ? String(x) : fmt.compact(x, lang))} tickLine={false} axisLine={false} width={56} />
+              <YAxis tickFormatter={(x) => (mode === "index" ? String(x) : fmt.compact(x, lang))} tickLine={false} axisLine={false} width={68} />
               <Tooltip content={() => null} cursor={{ stroke: "rgb(var(--muted))" }} />
               {ready.map(({ iata, slot }) => (
                 <Line key={iata} dataKey={iata} stroke={`rgb(var(--${slot}))`} strokeWidth={2} dot={false} isAnimationActive={!reduced}

@@ -4,6 +4,9 @@ import { fmt } from "@/lib/i18n";
 import { usePrefs } from "@/lib/prefs";
 import type { Horizon, Markets as M, Risk, SignalDriver } from "@/lib/types";
 import { Badge, Card, Sparkline, Trend, cx } from "../ui/primitives";
+import { Block } from "../ui/Block";
+import { ExternalLink } from "lucide-react";
+import type { SourceInfo } from "@/lib/types";
 
 export const FAMILY_ICON = { search: Search, temp: Thermometer, fx: Banknote, tone: Newspaper, holiday: CalendarDays, events: Newspaper, rain: CloudRain };
 
@@ -54,23 +57,21 @@ function Chip({ icon: Icon, label, value, demo, tone }: { icon: typeof Search; l
   );
 }
 
-export function MarketsPanel({ m, risk, hz }: { m: M; risk?: Risk; hz: "7" | "30" | "90" }) {
+export function MarketsPanel({ m, risk, hz, sources = [] }: { m: M; risk?: Risk; hz: "7" | "30" | "90"; sources?: SourceInfo[] }) {
   const { t, lang } = usePrefs();
   const maxMix = Math.max(...m.items.map((i) => i.mix_pct), 1);
   const anyDemo = m.items.some((i) => i.signals.search.demo || i.signals.temp.demo || i.signals.fx.demo);
   const src = { official: t.mixOfficial, flights: t.mixFlights, national: t.mixNational }[m.mix_source];
   const RiskIcon = risk?.level === "low" ? ShieldCheck : AlertTriangle;
   return (
-    <section className="mt-12" aria-labelledby="markets-title">
-      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-3">
-        <h2 id="markets-title" className="text-xl font-semibold">{t.marketsTitle}</h2>
+    <Block id="markets" flat quietTitle title={t.marketsTitle} explain="markets" sources={sources}
+      lead={<>{t.marketsLead(`${fmt.dec(m.intl_share, lang, 0)}%`)} {src.charAt(0).toUpperCase() + src.slice(1)}. {lang === "ru" ? "Стрелка у сигнала — повышает он прогноз или снижает." : "The arrow on a signal shows whether it raises or lowers the forecast."}</>}
+      actions={
         <div className="flex items-center gap-2">
           {risk && <Badge tone={risk.level === "high" ? "negative" : risk.level === "medium" ? "warning" : "positive"} title={t.riskTip}
             icon={<RiskIcon size={12} aria-hidden />}>{t.risk}: {t.riskLevel[risk.level]}</Badge>}
           {anyDemo && <Badge tone="demo" title={t.demoTip}>{t.demo}</Badge>}
-        </div>
-      </div>
-      <p className="measure mb-5 text-sm text-muted text-pretty">{t.marketsLead(`${fmt.dec(m.intl_share, lang, 0)}%`)} {src.charAt(0).toUpperCase() + src.slice(1)}. {lang === "ru" ? "Стрелка у сигнала — повышает он прогноз или снижает." : "The arrow on a signal shows whether it raises or lowers the forecast."}</p>
+        </div>}>
       <Card className="divide-y divide-line">
         {m.items.map((it) => {
           const o = it.outlook_pct[hz];
@@ -103,7 +104,9 @@ export function MarketsPanel({ m, risk, hz }: { m: M; risk?: Risk; hz: "7" | "30
                 )}
                 {it.events.slice(0, 2).map((e) => (
                   <p key={e.id} className="flex items-start gap-2 text-sm">
-                    <Trend value={e.impact * 100} size={14} /><span className="text-pretty">{e.title[lang]} <span className="text-xs text-muted">{fmt.date(e.date, lang)}</span></span>
+                    <Trend value={e.impact * 100} size={14} /><span className="text-pretty">
+                      {e.url && !e.demo ? <a href={e.url} target="_blank" rel="noopener noreferrer" className="underline decoration-line underline-offset-2 hover:decoration-ink">{e.title[lang]}<ExternalLink size={11} className="ml-1 inline" aria-hidden /></a> : e.title[lang]}
+                      {" "}<span className="text-xs text-muted">{fmt.date(e.date, lang)}{e.source && !e.demo ? ` · ${e.source}` : ""}</span></span>
                   </p>
                 ))}
               </div>
@@ -120,6 +123,6 @@ export function MarketsPanel({ m, risk, hz }: { m: M; risk?: Risk; hz: "7" | "30
         <p className="mt-3 text-sm text-warning">{risk.tone_drops.map((d) => `${d.name[lang]}: ${t.toneDrop}`).join("; ")}</p>
       )}
       <p className="mt-3 text-xs text-muted">{t.modelNote(m.fit.n, Math.round(m.fit.prior_weight * 100))}</p>
-    </section>
+    </Block>
   );
 }

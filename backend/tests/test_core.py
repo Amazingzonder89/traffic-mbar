@@ -100,3 +100,15 @@ def test_official_real_phrasings():
     for text, pub, (y, m, v) in cases:
         f = [x for x in parse_nso_report(text, "", pub) if x.metric == "international"]
         assert f and (f[0].period.year, f[0].period.month, f[0].value) == (y, m, v), (text, f)
+
+
+def test_sources_catalog_has_links():
+    from app import catalog
+    from app.db import SessionLocal
+
+    with SessionLocal() as db:
+        p = catalog.sources_page(db)
+    real = [s for s in p["sources"] if not s["demo"] and s["id"] != "csv_upload"]
+    assert real and all(s["url"] for s in real)
+    assert all(f["url"].startswith("https://") for f in p["feeds"])
+    assert not any(s["id"].endswith("_ytd") for s in p["sources"])

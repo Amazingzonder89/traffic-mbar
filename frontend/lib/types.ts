@@ -6,7 +6,7 @@ export interface Driver { key: string; kind: "holiday" | "season" | "trend"; pct
 export interface SignalDriver { key: string; kind: "signal"; family: "search" | "temp" | "fx" | "tone" | "holiday" | "events" | "rain";
   market: string | null; pct: number; label_ru: string; label_en: string }
 export interface MarketEvent { id: number; date: string; type: string; impact: number; weight: number; title: L10n; summary: L10n; demo: boolean;
-  market?: string; market_name?: L10n }
+  market?: string; market_name?: L10n; url?: string; source?: string }
 export interface MarketItem {
   code: string; name: L10n; mix_pct: number; outlook_pct: Record<"7" | "30" | "90", number>; parts_30: Record<string, number>;
   signals: {
@@ -34,17 +34,23 @@ export interface Horizon {
   signal_drivers?: SignalDriver[];
   chart: { granularity: "day" | "week"; unit: "per_day" | "per_day_avg"; today: string; points: ChartPoint[] };
 }
-export interface SourceInfo { id: string; name: string; kind: string; demo: boolean; updated_at: string | null; error: boolean }
+export interface SourceInfo { id: string; name: string; kind: string; demo: boolean; updated_at: string | null; error: boolean;
+  url?: string | null; license?: L10n | null; freq?: L10n | null; gives?: L10n | null; feeds?: L10n | null }
+export interface SourcesPayload { generated_at: string; groups: Record<string, L10n>;
+  sources: (SourceInfo & { group: string; connected: boolean })[];
+  feeds: { id: string; name: string; url: string; kind: "news" | "stats" }[];
+  news: (NewsItem & { market: string | null; city: { iata: string; name: L10n } | null })[] }
 export interface NewsItem { id: number; date: string; type: "visa" | "flights" | "festival" | "weather" | "macro" | "politics"; impact: number;
   title: L10n; summary: L10n; url: string; source: string; demo: boolean }
-export interface MonthRow { period: string; international: number; domestic: number; total: number; estimate: boolean }
+export interface MonthRow { period: string; international: number; domestic: number; total: number; estimate: boolean; demo?: boolean }
 export interface HeatCell { v: number; dev: number | null; est: boolean }
 export interface Report {
   scope: string; kind: "city" | "country"; state: "ok" | "partial" | "empty";
   city: { iata: string; name: L10n; province?: string; lat?: number; lon?: number; tier: "full" | "partial" };
   generated_at: string; data_mode: "demo" | "mixed" | "live"; stale_after_hours: number; sources: SourceInfo[];
   partial_reason?: L10n; metric?: "international";
-  history?: { monthly: MonthRow[]; annual: { year: number; total: number; complete: boolean }[];
+  history?: { monthly: MonthRow[]; annual: { year: number; total: number; complete: boolean; months?: number; demo_months?: number }[];
+    by_market?: { code: string; name: L10n; years: { year: number; total: number; months: number; demo: boolean }[] }[];
     cagr: { from: number; to: number; pct: number } | null; yoy_last_month: number | null; last_period: string };
   seasonality?: { grid: { year: number; months: (HeatCell | null)[] }[]; index: Record<string, number> };
   horizons?: Record<"7" | "30" | "90", Horizon>;

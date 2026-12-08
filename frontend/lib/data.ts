@@ -1,7 +1,7 @@
 import "server-only";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import type { CityIndex, Report } from "./types";
+import type { CityIndex, Report, SourcesPayload } from "./types";
 
 /**
  * Server-side data access. API_URL set → FastAPI (ISR, revalidate 1 h, key never reaches the browser).
@@ -12,7 +12,7 @@ const API = process.env.API_URL;
 async function load<T>(scope: string): Promise<T | null> {
   if (API) {
     try {
-    const url = scope === "INDEX" ? `${API}/v1/cities` : scope === "VN"
+    const url = scope === "INDEX" ? `${API}/v1/cities` : scope === "SOURCES" ? `${API}/v1/sources` : scope === "VN"
       ? `${API}/v1/report/country?horizon=all&lang=all` : `${API}/v1/report/${scope}?horizon=all&lang=all`;
     const r = await fetch(url, { headers: { "X-API-Key": process.env.API_KEY ?? "" }, next: { revalidate: 3600 } });
     if (r.status === 404) return null;
@@ -36,3 +36,5 @@ export async function allScopes(): Promise<string[]> {
   const idx = await getIndex();
   return idx ? idx.cities.map((c) => c.iata) : [];
 }
+
+export const getSources = () => load<SourcesPayload>("SOURCES");

@@ -44,7 +44,7 @@ export function ForecastChart({ h, horizon, showLastYear, highlightDate }: { h: 
         </defs>
         <CartesianGrid vertical={false} strokeDasharray="0" />
         <XAxis dataKey="t" tickFormatter={tickFmt} tickLine={false} axisLine={false} minTickGap={36} />
-        <YAxis tickFormatter={(v) => fmt.compact(v, lang)} tickLine={false} axisLine={false} width={56} domain={[0, "auto"]} />
+        <YAxis tickFormatter={(v) => fmt.compact(v, lang)} tickLine={false} axisLine={false} width={68} domain={[0, "auto"]} />
         {data.some((d) => d.band95) && <Area dataKey="band95" stroke="none" fill="rgb(var(--s1))" fillOpacity={0.08} isAnimationActive={!reduced} connectNulls={false} activeDot={false} />}
         <Area dataKey="band80" stroke="none" fill="rgb(var(--s1))" fillOpacity={0.18} isAnimationActive={!reduced} animationDuration={220} connectNulls={false} activeDot={false} />
         <Area dataKey="actual" stroke="rgb(var(--s1))" strokeWidth={2} fill="url(#histFill)" isAnimationActive={false} connectNulls dot={false}

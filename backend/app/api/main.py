@@ -163,6 +163,17 @@ def news(city_iata: str, resp: Response, lang: str = Query("all"), _=Depends(gua
     return _slice({"scope": p["scope"], "news": p.get("news", [])}, "all", lang)
 
 
+@app.get("/v1/sources")
+def sources(resp: Response, _=Depends(guard)):
+    """Every data source with link, licence, schedule and status, the feeds read, and the recent news archive."""
+    from .. import catalog
+    from ..db import SessionLocal
+
+    _cache(resp, settings.report_ttl_s)
+    with SessionLocal() as db:
+        return catalog.sources_page(db)
+
+
 @app.post("/v1/admin/refresh")
 def admin_refresh(x_admin_token: str | None = Header(default=None), _=Depends(guard)):
     if not settings.api_key_set or x_admin_token not in settings.api_key_set:

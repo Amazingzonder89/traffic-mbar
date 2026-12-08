@@ -14,7 +14,7 @@ export function HistoryChart({ rows, intlOnly }: { rows: MonthRow[]; intlOnly?: 
       <BarChart data={rows} margin={{ top: 8, right: 0, bottom: 0, left: 0 }} barCategoryGap={1}>
         <CartesianGrid vertical={false} />
         <XAxis dataKey="period" tickFormatter={(p) => p.slice(0, 4)} tickLine={false} axisLine={false} interval={11} />
-        <YAxis tickFormatter={(v) => fmt.compact(v, lang)} tickLine={false} axisLine={false} width={56} />
+        <YAxis tickFormatter={(v) => fmt.compact(v, lang)} tickLine={false} axisLine={false} width={68} />
         <Bar dataKey="international" stackId="a" fill="rgb(var(--s1))" stroke="rgb(var(--surface))" strokeWidth={intlOnly ? 0 : 1} isAnimationActive={!reduced} />
         {!intlOnly && <Bar dataKey="domestic" stackId="a" fill="rgb(var(--s2))" stroke="rgb(var(--surface))" strokeWidth={1} radius={[2, 2, 0, 0]} isAnimationActive={!reduced} />}
         <Tooltip cursor={{ fill: "rgb(var(--sunken))" }} content={({ active, payload }) => {

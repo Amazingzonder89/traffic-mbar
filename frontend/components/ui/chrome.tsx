@@ -96,7 +96,9 @@ export function CityPicker({ cities, compact }: { cities: CityIndexRow[]; compac
 export function Header({ cities }: { cities: CityIndexRow[] }) {
   const { t } = usePrefs();
   const path = usePathname();
-  const nav = [{ href: "/country/", label: t.navCountry }, { href: "/compare/", label: t.navCompare }, { href: "/about/", label: t.navAbout }];
+  const { lang } = usePrefs();
+  const nav = [{ href: "/country/", label: t.navCountry }, { href: "/compare/", label: t.navCompare },
+    { href: "/sources/", label: lang === "ru" ? "Источники" : "Sources" }, { href: "/about/", label: t.navAbout }];
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-bg/90 backdrop-blur supports-[backdrop-filter]:bg-bg/75">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-2 focus:z-50 focus:rounded focus:bg-surface focus:px-3 focus:py-2">{t.skip}</a>
@@ -142,7 +144,7 @@ export function Footer() {
     <footer className="mt-20 border-t border-line">
       <div className="mx-auto flex max-w-page flex-col gap-2 px-4 py-8 text-sm text-muted sm:flex-row sm:justify-between sm:px-6">
         <div className="flex flex-col gap-1"><p>{t.footer}</p><p className="text-xs">{t.attribution}</p></div>
-        <p className="flex gap-4"><Link href="/about/" className="hover:text-ink">{t.navAbout}</Link><Link href="/showcase/" className="hover:text-ink">{t.showcase}</Link></p>
+        <p className="flex gap-4"><Link href="/sources/" className="hover:text-ink">{t.sources}</Link><Link href="/about/" className="hover:text-ink">{t.navAbout}</Link><Link href="/showcase/" className="hover:text-ink">{t.showcase}</Link></p>
       </div>
     </footer>
   );

@@ -22,6 +22,9 @@ from .ingest.reference import COUNTRY_NAMES
 from .models import City, Forecast, Holiday, NewsEvent, ReportCache, Source
 from .nlg import templates as T
 from . import report_signals
+from . import catalog
+from .models import MarketArrival
+from .ingest.markets import MARKETS
 from .forecast import markets_model as mm
 
 BEACH = {"CXR", "PQC", "DAD", "VDO", "UIH"}
@@ -80,7 +83,7 @@ def _sources(db, kinds: set[str]) -> list[dict]:
         live_has_key = {"aerodatabox": s.aerodatabox_key}.get(src.id)
         if not src.is_demo and not src.last_success_at and not live_has_key:
             continue  # not connected
-        out.append({"id": src.id, "name": src.name, "kind": src.kind, "demo": src.is_demo,
+        out.append({"id": src.id, "name": src.name, "kind": src.kind, "demo": src.is_demo, **catalog.describe(src.id),
                     "updated_at": src.last_success_at.isoformat() + "Z" if src.last_success_at else None,
                     "error": bool(src.last_error_at and (not src.last_success_at or src.last_error_at > src.last_success_at))})
     return out
@@ -88,12 +91,14 @@ def _sources(db, kinds: set[str]) -> list[dict]:
 
 def _history(m: pd.DataFrame, col_total: str = "total"):
     monthly = [{"period": p.strftime("%Y-%m"), "international": _r(r["international"]), "domestic": _r(r["domestic"]),
-                "total": _r(r[col_total]), "estimate": bool(r["is_estimate"])} for p, r in m.iterrows()]
+                "total": _r(r[col_total]), "estimate": bool(r["is_estimate"]),
+                "demo": bool(r.get("demo", False))} for p, r in m.iterrows()]
     annual = m.groupby(m.index.year)[[col_total]].sum()
     counts = m.groupby(m.index.year).size()
     full_years = [y for y in annual.index if counts[y] == 12]
-    annual_list = [{"year": int(y), "total": _r(annual.loc[y, col_total]), "complete": bool(counts[y] == 12)}
-                   for y in annual.index]
+    demo_n = m.groupby(m.index.year)["demo"].sum() if "demo" in m else counts * 0
+    annual_list = [{"year": int(y), "total": _r(annual.loc[y, col_total]), "complete": bool(counts[y] == 12),
+                    "months": int(counts[y]), "demo_months": int(demo_n[y])} for y in annual.index]
     cagr = None
     if 2019 in full_years and full_years[-1] > 2019:
         y1 = full_years[-1]
@@ -391,6 +396,26 @@ def build_city(db, city: City, today: date, run_backtest=True, st=None, fit=None
     return payload
 
 
+def _market_years(db) -> list[dict]:
+    """Yearly international arrivals by source market (national), real sources over demo per month."""
+    rows = db.execute(select(MarketArrival.market, MarketArrival.period, MarketArrival.value, MarketArrival.source_id)
+                      .where(MarketArrival.scope == "VN", ~MarketArrival.source_id.like("%_ytd"))).all()
+    if not rows:
+        return []
+    df = pd.DataFrame(rows, columns=["m", "p", "v", "src"])
+    df["prio"] = (~df["src"].str.startswith("demo")).astype(int)
+    df = df.sort_values("prio").drop_duplicates(["m", "p"], keep="last")
+    df["y"] = pd.to_datetime(df["p"]).dt.year
+    out = []
+    for code, g in df.groupby("m"):
+        cfg = MARKETS.get(code, {})
+        yrs = g.groupby("y").agg(v=("v", "sum"), n=("v", "size"), real=("prio", "sum"))
+        out.append({"code": code, "name": {"ru": cfg.get("ru", code), "en": cfg.get("en", code)},
+                    "years": [{"year": int(y), "total": _r(r.v), "months": int(r.n), "demo": bool(r.real == 0)} for y, r in yrs.iterrows()]})
+    out.sort(key=lambda x: -(x["years"][-1]["total"] if x["years"] else 0))
+    return out
+
+
 def build_country(db, today: date, city_payloads: dict[str, dict], run_backtest=True, st=None, fit=None) -> dict:
     s = get_settings()
     name = {"ru": "Вьетнам", "en": "Vietnam", "vi": "Việt Nam"}
@@ -419,7 +444,7 @@ def build_country(db, today: date, city_payloads: dict[str, dict], run_backtest=
         "stale_after_hours": s.stale_hours_forecast,
         "sources": _sources(db, {"stats", "holidays", "signals"}),
         "metric": "international",
-        "history": history, "seasonality": season, "horizons": horizons, "top_cities": cities[:10],
+        "history": {**history, "by_market": _market_years(db)}, "seasonality": season, "horizons": horizons, "top_cities": cities[:10],
         "news": _news(db, None, 6), "state": "ok",
         "kpis": {"yoy_last_month_pct": history["yoy_last_month"], "seasonal_index": season["index"][today.month],
                  "cities_tracked": len(cities), "full_cities": sum(1 for c in cities if c["tier"] == "full")},

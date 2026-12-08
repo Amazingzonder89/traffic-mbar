@@ -70,6 +70,9 @@ def export(out_dir: str):
     with SessionLocal() as db:
         for rc in db.scalars(select(ReportCache)).all():
             (out / f"{rc.scope}.json").write_text(json.dumps(rc.payload, ensure_ascii=False, separators=(",", ":")))
+        from . import catalog
+
+        (out / "SOURCES.json").write_text(json.dumps(catalog.sources_page(db), ensure_ascii=False, separators=(",", ":")))
     logging.info("exported to %s", out)
 
 

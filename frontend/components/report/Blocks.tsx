@@ -2,18 +2,19 @@
 import { CalendarHeart, CheckCircle2, CloudRain, ExternalLink, Landmark, Plane, Sparkles, Stamp, TrendingUp, Waves } from "lucide-react";
 import { fmt } from "@/lib/i18n";
 import { usePrefs } from "@/lib/prefs";
-import type { Driver, Horizon, NewsItem } from "@/lib/types";
+import type { Driver, Horizon, NewsItem, SourceInfo } from "@/lib/types";
+import { Block } from "../ui/Block";
+import { COPY } from "@/lib/explain";
 import { Badge, Card, Trend, cx } from "../ui/primitives";
 
 const DRIVER_ICON = { holiday: CalendarHeart, season: Waves, trend: TrendingUp };
 
-export function Drivers({ drivers, children }: { drivers: Driver[]; children?: React.ReactNode }) {
+export function Drivers({ drivers, children, sources = [] }: { drivers: Driver[]; children?: React.ReactNode; sources?: SourceInfo[] }) {
   const { t, lang } = usePrefs();
   const max = Math.max(...drivers.map((d) => Math.abs(d.pct)), 1);
   return (
-    <Card className="p-4 sm:p-6">
-      <h3 className="text-lg font-semibold">{t.drivers}</h3>
-      <p className="mb-4 text-sm text-muted"><span className="font-medium text-ink">{t.driversBase}.</span> {t.driversNote}</p>
+    <Block title={t.drivers} explain="drivers" sources={sources} lead={t.driversNote}>
+      <h4 className="mb-3 font-medium">{t.driversBase}</h4>
       <ul className="flex flex-col gap-4">
         {drivers.map((d) => {
           const Icon = DRIVER_ICON[d.kind];
@@ -36,24 +37,21 @@ export function Drivers({ drivers, children }: { drivers: Driver[]; children?: R
         })}
       </ul>
       {children}
-    </Card>
+    </Block>
   );
 }
 
 export function Meaning({ h }: { h: Horizon }) {
   const { t, lang } = usePrefs();
   return (
-    <Card className="p-4 sm:p-6">
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <h3 className="text-lg font-semibold">{t.meaning}</h3>
-        <Badge tone="neutral" title={t.interpretationTip} icon={<Sparkles size={12} aria-hidden />}>{t.interpretation}</Badge>
-      </div>
+    <Block title={COPY[lang].advice} explain="advice" lead={t.interpretationTip}
+      actions={<Badge tone="neutral" icon={<Sparkles size={12} aria-hidden />}>{t.interpretation}</Badge>}>
       <ul className="flex flex-col gap-3">
         {h.recommendations[lang].map((r, i) => (
           <li key={i} className="flex gap-3 text-sm leading-relaxed"><CheckCircle2 size={18} className="mt-0.5 shrink-0 text-accent-ink" aria-hidden /><span className="text-pretty">{r}</span></li>
         ))}
       </ul>
-    </Card>
+    </Block>
   );
 }
 

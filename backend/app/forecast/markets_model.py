@@ -251,7 +251,8 @@ def outlook(db, st: SignalStore, fit: Fit, mix: dict[str, float], mix_src: str, 
             ev_eff += EVENT_SCALE * e.impact_score * w
             o.events.append({"id": e.id, "date": e.published_at.strftime("%Y-%m-%d"), "type": e.event_type, "impact": e.impact_score,
                              "weight": round(w, 2), "title": {"ru": e.title_ru, "en": e.title_en},
-                             "summary": {"ru": e.summary_ru, "en": e.summary_en}, "demo": e.source_id.startswith("demo")})
+                             "summary": {"ru": e.summary_ru, "en": e.summary_en}, "demo": e.source_id.startswith("demo"),
+                             "url": e.source_url, "source": e.source_name})
         for h in (7, 30, 90):
             z = z30 if h == 30 else {**z30, "holiday": _holiday_frac(m, today, h) - _holiday_frac(m, today - timedelta(days=364), h)}
             parts = {k: fit.beta[k] * z[k] * RELEVANCE[k][h] for k in FEATURES if z.get(k) is not None}
