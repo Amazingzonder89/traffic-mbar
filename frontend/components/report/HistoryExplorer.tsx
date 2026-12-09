@@ -3,7 +3,7 @@ import { Download } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Bar, CartesianGrid, Cell, ComposedChart, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { COPY } from "@/lib/explain";
-import { fmt } from "@/lib/i18n";
+import { fmt, pick, tr } from "@/lib/i18n";
 import { useReducedMotion } from "@/lib/motion";
 import { usePrefs } from "@/lib/prefs";
 import type { MonthRow, Report } from "@/lib/types";
@@ -92,10 +92,12 @@ export function HistoryExplorer({ r }: { r: Report }) {
   };
 
   const covidPrev = prev.some((m) => ["2020", "2021", "2022"].includes(m.period.slice(0, 4)));
-  const lead0 = lang === "ru"
-    ? `За выбранный период — ${fmt.compact(sum, lang)} прибытий${prevSum ? `, ${fmt.pct((sum / prevSum - 1) * 100, lang, 1)} к предыдущему такому же периоду` : ""}.`
-    : `${fmt.compact(sum, lang)} arrivals in the selected period${prevSum ? `, ${fmt.pct((sum / prevSum - 1) * 100, lang, 1)} vs the previous same-length period` : ""}.`;
-  const lead = covidPrev && prevSum ? `${lead0} ${lang === "ru" ? "Сравнение завышено: прошлый период захватывает ковидные 2020–2022." : "Inflated: the previous period includes COVID years 2020–2022."}` : lead0;
+  const chg = prevSum ? fmt.pct((sum / prevSum - 1) * 100, lang, 1) : null;
+  const lead0 = pick(lang,
+    `За выбранный период — ${fmt.compact(sum, lang)} прибытий${chg ? `, ${chg} к предыдущему такому же периоду` : ""}.`,
+    `${fmt.compact(sum, lang)} arrivals in the selected period${chg ? `, ${chg} vs the previous same-length period` : ""}.`,
+    `Trong giai đoạn đã chọn — ${fmt.compact(sum, lang)} lượt khách${chg ? `, ${chg} so với giai đoạn liền trước cùng độ dài` : ""}.`);
+  const lead = covidPrev && prevSum ? `${lead0} ${pick(lang, "Сравнение завышено: прошлый период захватывает ковидные 2020–2022.", "Inflated: the previous period includes COVID years 2020–2022.", "Mức so sánh bị phóng đại: giai đoạn trước bao gồm các năm COVID 2020–2022.")}` : lead0;
 
   return (
     <Block id="history" title={c.histTitle} lead={lead} explain="history" sources={r.sources}
@@ -118,12 +120,12 @@ export function HistoryExplorer({ r }: { r: Report }) {
         <Stat label={c.statPeak} value={fmt.compact(val(peak), lang)} hint={monthName(peak.period)} />
         <Stat label={prevSum ? c.statPrev : c.stat2019}
           value={prevSum ? <Trend value={(sum / prevSum - 1) * 100}>{fmt.pct((sum / prevSum - 1) * 100, lang, 1)}</Trend> : <Trend value={v2019}>{fmt.pct(v2019, lang, 1)}</Trend>}
-          hint={prevSum ? <>{c.stat2019}: <span className="num">{fmt.pct(v2019, lang, 1)}</span></> : (lang === "ru" ? "последние 12 мес." : "last 12 months")} />
+          hint={prevSum ? <>{c.stat2019}: <span className="num">{fmt.pct(v2019, lang, 1)}</span></> : pick(lang, "последние 12 мес.", "last 12 months", "12 tháng gần nhất")} />
       </div>
 
       {table ? (
         <div className="mt-4 max-h-[420px] overflow-auto">
-          <DataTable head={[t.period, t.intl, t.dom, lang === "ru" ? "Всего" : "Total", lang === "ru" ? "Статус" : "Status"]}
+          <DataTable head={[t.period, t.intl, t.dom, pick(lang, "Всего", "Total", "Tổng"), pick(lang, "Статус", "Status", "Trạng thái")]}
             rows={rows.map((m) => [m.period, fmt.int(m.international, lang), fmt.int(m.domestic, lang), fmt.int(m.total, lang),
               m.demo ? c.demoLegend : m.estimate ? c.estimateLegend : c.official])} />
         </div>
@@ -188,9 +190,9 @@ export function HistoryExplorer({ r }: { r: Report }) {
                   const ly = all.find((x) => x.period === `${Number(d.period.slice(0, 4)) - 1}${d.period.slice(4)}`);
                   return <div className="rounded border border-line bg-surface px-3 py-2 text-xs shadow-lift num">
                     <div className="mb-1 font-medium">{monthName(d.period)}</div>
-                    <div className="flex justify-between gap-4"><span>{lang === "ru" ? "Прибытий" : "Arrivals"}</span><b>{fmt.int(d.v, lang)}</b></div>
-                    {ly && <div className="flex justify-between gap-4"><span>{lang === "ru" ? "К году назад" : "vs last year"}</span><Trend value={(d.v / val(ly) - 1) * 100} size={12}>{fmt.pct((d.v / val(ly) - 1) * 100, lang, 1)}</Trend></div>}
-                    {d.avg != null && <div className="flex justify-between gap-4 text-muted"><span>{lang === "ru" ? "Среднее за 12 мес." : "12-mo average"}</span><span>{fmt.int(d.avg, lang)}</span></div>}
+                    <div className="flex justify-between gap-4"><span>{pick(lang, "Прибытий", "Arrivals", "Lượt khách")}</span><b>{fmt.int(d.v, lang)}</b></div>
+                    {ly && <div className="flex justify-between gap-4"><span>{pick(lang, "К году назад", "vs last year", "so với năm trước")}</span><Trend value={(d.v / val(ly) - 1) * 100} size={12}>{fmt.pct((d.v / val(ly) - 1) * 100, lang, 1)}</Trend></div>}
+                    {d.avg != null && <div className="flex justify-between gap-4 text-muted"><span>{pick(lang, "Среднее за 12 мес.", "12-mo average", "Trung bình 12 tháng")}</span><span>{fmt.int(d.avg, lang)}</span></div>}
                     {(d.demo || d.estimate) && <div className="mt-1 text-warning">{d.demo ? c.demoLegend : c.estimateLegend}</div>}
                   </div>;
                 }} />
@@ -205,12 +207,12 @@ export function HistoryExplorer({ r }: { r: Report }) {
           <LegendLine color="rgb(var(--s1))" w={3} label={String(lastY)} />
           {overlay.ys.includes(lastY - 1) && <LegendLine color="rgb(var(--s2))" w={2} label={String(lastY - 1)} />}
           {overlay.ys.includes(2019) && lastY - 1 !== 2019 && <LegendLine color="rgb(var(--ink))" w={1.5} dash label="2019" />}
-          {overlay.ys.length > 3 && <LegendLine color="rgb(var(--muted) / .4)" w={1} label={lang === "ru" ? "другие годы" : "other years"} />}
+          {overlay.ys.length > 3 && <LegendLine color="rgb(var(--muted) / .4)" w={1} label={pick(lang, "другие годы", "other years", "các năm khác")} />}
         </> : <>
           <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-s1" aria-hidden />{c.official}</span>
           <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-s1/50" aria-hidden />{c.estimateLegend}</span>
           <span className="inline-flex items-center gap-1.5"><span className="hatch h-3 w-3 rounded-sm bg-s1/55" aria-hidden />{c.demoLegend}</span>
-          {view === "month" && <LegendLine color="rgb(var(--ink))" w={2} label={lang === "ru" ? "среднее за 12 мес." : "12-month average"} />}
+          {view === "month" && <LegendLine color="rgb(var(--ink))" w={2} label={pick(lang, "среднее за 12 мес.", "12-month average", "trung bình 12 tháng")} />}
         </>}
         <span className="ml-auto flex gap-2">
           {demoN > 0 && <Badge tone="demo">{c.demoMonths(demoN)}</Badge>}
@@ -235,7 +237,7 @@ export function MarketYears({ r }: { r: Report }) {
   const years = [...new Set(list.flatMap((m) => m.years.map((y) => y.year)))].sort();
   return (
     <Block id="by-market" title={c.byMarketTitle} explain="byMarket" sources={r.sources} className="mt-6"
-      lead={lang === "ru" ? "Каждая страна в своём масштабе: видно форму роста, а не только размер." : "Each country on its own scale: shows the shape of growth, not only size."}>
+      lead={pick(lang, "Каждая страна в своём масштабе: видно форму роста, а не только размер.", "Each country on its own scale: shows the shape of growth, not only size.", "Mỗi nước một thang đo riêng: thấy được hình dạng tăng trưởng, không chỉ quy mô.")}>
       <ul className="grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
         {list.map((m) => {
           const max = Math.max(...m.years.map((y) => y.total), 1);
@@ -245,7 +247,7 @@ export function MarketYears({ r }: { r: Report }) {
           return (
             <li key={m.code}>
               <div className="flex items-baseline justify-between gap-2">
-                <span className="font-medium">{m.name[lang]}</span>
+                <span className="font-medium">{tr(m.name, lang)}</span>
                 <span className="text-sm num">{last ? `${fmt.compact(last.total, lang)} · ${last.year}` : ""} {yoy != null && <Trend value={yoy} size={12}>{fmt.pct(yoy, lang, 0)}</Trend>}</span>
               </div>
               <div className="mt-2 flex h-16 items-end gap-1" role="img"

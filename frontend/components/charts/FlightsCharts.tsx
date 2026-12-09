@@ -1,6 +1,6 @@
 "use client";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { fmt } from "@/lib/i18n";
+import { fmt, pick, tr } from "@/lib/i18n";
 import { useReducedMotion } from "@/lib/motion";
 import { usePrefs } from "@/lib/prefs";
 import type { Report } from "@/lib/types";
@@ -19,7 +19,7 @@ export function FlightsDaily({ f }: { f: F }) {
         <Bar dataKey="flights" fill="rgb(var(--s1))" radius={[3, 3, 0, 0]} isAnimationActive={!reduced} />
         <Tooltip cursor={{ fill: "rgb(var(--sunken))" }} content={({ active, payload }) => active && payload?.length ? (
           <div className="rounded border border-line bg-surface px-3 py-2 text-xs shadow-lift num">
-            {fmt.date(payload[0].payload.t, lang, { weekday: "short", day: "numeric", month: "long" })}: <b>{payload[0].value}</b> {lang === "ru" ? "рейсов" : "flights"}
+            {fmt.date(payload[0].payload.t, lang, { weekday: "short", day: "numeric", month: "long" })}: <b>{payload[0].value}</b> {pick(lang, "рейсов", "flights", "chuyến bay")}
           </div>) : null} />
       </BarChart>
     </ResponsiveContainer>
@@ -34,7 +34,7 @@ export function FlightsByCountry({ f }: { f: F }) {
   const max = Math.max(...intl.map((c) => c.flights), 1);
   return (
     <div className="flex flex-col gap-4">
-      {dom && <p className="text-sm text-muted">{dom.name[lang]}: <span className="num text-ink">{fmt.int(dom.flights, lang)}</span> ({fmt.dec(dom.share, lang, 0)}%) · {t.intlShare} <span className="num text-ink">{fmt.dec(f.international_share_30d, lang, 0)}%</span></p>}
+      {dom && <p className="text-sm text-muted">{tr(dom.name, lang)}: <span className="num text-ink">{fmt.int(dom.flights, lang)}</span> ({fmt.dec(dom.share, lang, 0)}%) · {t.intlShare} <span className="num text-ink">{fmt.dec(f.international_share_30d, lang, 0)}%</span></p>}
       <ul className="flex flex-col gap-2">
         {intl.map((c) => (
           <li key={c.code} className="grid grid-cols-[7.5rem_1fr_3.5rem] items-center gap-3 text-sm">

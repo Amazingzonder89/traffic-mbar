@@ -1,6 +1,6 @@
 "use client";
 import { CalendarHeart, CheckCircle2, CloudRain, ExternalLink, Landmark, Plane, Sparkles, Stamp, TrendingUp, Waves } from "lucide-react";
-import { fmt } from "@/lib/i18n";
+import { dlabel, fmt, pick, tr } from "@/lib/i18n";
 import { usePrefs } from "@/lib/prefs";
 import type { Driver, Horizon, NewsItem, SourceInfo } from "@/lib/types";
 import { Block } from "../ui/Block";
@@ -23,7 +23,7 @@ export function Drivers({ drivers, children, sources = [] }: { drivers: Driver[]
             <li key={d.key} className="grid grid-cols-[2rem_1fr_auto] items-center gap-3">
               <span className="flex h-8 w-8 items-center justify-center rounded-pill bg-sunken text-accent-ink"><Icon size={16} aria-hidden /></span>
               <div className="min-w-0">
-                <div className="text-sm">{lang === "ru" ? d.label_ru : d.label_en}</div>
+                <div className="text-sm">{dlabel(d, lang)}</div>
                 {/* diverging mini-bar: from the centre line, right = adds guests, left = takes away */}
                 <div className="relative mt-1.5 h-1.5 rounded-pill bg-sunken" aria-hidden>
                   <span className="absolute top-0 h-1.5 w-px bg-muted" style={{ left: "50%" }} />
@@ -47,7 +47,7 @@ export function Meaning({ h }: { h: Horizon }) {
     <Block title={COPY[lang].advice} explain="advice" lead={t.interpretationTip}
       actions={<Badge tone="neutral" icon={<Sparkles size={12} aria-hidden />}>{t.interpretation}</Badge>}>
       <ul className="flex flex-col gap-3">
-        {h.recommendations[lang].map((r, i) => (
+        {tr(h.recommendations, lang).map((r, i) => (
           <li key={i} className="flex gap-3 text-sm leading-relaxed"><CheckCircle2 size={18} className="mt-0.5 shrink-0 text-accent-ink" aria-hidden /><span className="text-pretty">{r}</span></li>
         ))}
       </ul>
@@ -74,8 +74,8 @@ export function EventsFeed({ news, onHover }: { news: NewsItem[]; onHover?: (dat
                 <span className="ml-auto"><Badge tone={n.impact > 0.15 ? "positive" : n.impact < -0.15 ? "negative" : "neutral"}
                   icon={<Trend value={n.impact * 100} size={12} />}>{t.impact} {fmt.dec(n.impact, lang, 1)}</Badge></span>
               </div>
-              <h4 className="font-medium leading-snug">{n.title[lang]}</h4>
-              <p className="text-sm text-muted text-pretty">{n.summary[lang]}</p>
+              <h4 className="font-medium leading-snug">{tr(n.title, lang)}</h4>
+              <p className="text-sm text-muted text-pretty">{tr(n.summary, lang)}</p>
               <div className="mt-auto flex items-center gap-2 pt-1 text-xs">
                 {n.demo ? <Badge tone="demo">{t.demo}</Badge> :
                   <a href={n.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-accent-ink hover:underline">{n.source}<ExternalLink size={12} aria-hidden /></a>}

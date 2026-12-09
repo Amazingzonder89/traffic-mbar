@@ -3,6 +3,7 @@ import { Moon, Search, Sun } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { LANG_NAMES, tr } from "@/lib/i18n";
 import { usePrefs } from "@/lib/prefs";
 import type { CityIndexRow, Lang } from "@/lib/types";
 import { SegmentedControl, cx } from "./primitives";
@@ -10,12 +11,15 @@ import { SegmentedControl, cx } from "./primitives";
 export function Logo() {
   return (
     <Link href="/" className="group inline-flex items-center gap-2" aria-label="traffic.mbar.vn">
-      <svg width="26" height="30" viewBox="0 0 26 30" aria-hidden>
-        <path d="M13 29s11-10.2 11-17.5A11 11 0 0 0 2 11.5C2 18.8 13 29 13 29Z" fill="rgb(var(--accent))" />
-        <path d="M6.5 12.5c2-1.8 4.2 1.8 6.5 0s4.5 1.8 6.5 0" fill="none" stroke="rgb(var(--lantern))" strokeWidth="1.8" strokeLinecap="round" />
-        <path d="M6.5 8.5c2-1.8 4.2 1.8 6.5 0s4.5 1.8 6.5 0" fill="none" stroke="rgb(var(--on-accent))" strokeWidth="1.4" strokeLinecap="round" opacity=".7" />
+      {/* four bars of rising height = days filling up, the last one marigold = an event */}
+      <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden>
+        <rect x="1" y="1" width="24" height="24" rx="7" fill="rgb(var(--accent))" />
+        <rect x="5.5" y="14" width="3" height="6" rx="1.5" fill="rgb(var(--on-accent))" opacity=".55" />
+        <rect x="10" y="11" width="3" height="9" rx="1.5" fill="rgb(var(--on-accent))" opacity=".75" />
+        <rect x="14.5" y="8" width="3" height="12" rx="1.5" fill="rgb(var(--on-accent))" />
+        <circle cx="20.5" cy="7" r="2.2" fill="rgb(var(--lantern))" />
       </svg>
-      <span className="font-display text-lg font-semibold tracking-tight">traffic</span>
+      <span className="text-lg font-bold tracking-tight">traffic<span className="font-medium text-muted">.mbar.vn</span></span>
     </Link>
   );
 }
@@ -34,7 +38,7 @@ export function ThemeToggle() {
 export function LangToggle() {
   const { lang, setLang, t } = usePrefs();
   return <SegmentedControl size="sm" label={t.lang} value={lang} onChange={(v) => setLang(v as Lang)}
-    options={[{ value: "ru", label: "RU" }, { value: "en", label: "EN" }]} />;
+    options={(["ru", "en", "vi"] as Lang[]).map((l) => ({ value: l, label: l.toUpperCase(), hint: LANG_NAMES[l] }))} />;
 }
 
 /** Combobox: type a name in any language or the IATA code; ↑↓ Enter; «/» focuses it from anywhere. */
@@ -83,7 +87,7 @@ export function CityPicker({ cities, compact }: { cities: CityIndexRow[]; compac
             <li key={c.iata} id={`opt-${c.iata}`} role="option" aria-selected={i === active}
               onMouseDown={(e) => { e.preventDefault(); go(c.iata); }} onMouseEnter={() => setActive(i)}
               className={cx("flex cursor-pointer items-center justify-between gap-3 px-4 py-2 text-sm", i === active && "bg-sunken")}>
-              <span><span className="font-medium">{c.name[lang]}</span> <span className="text-muted">{c.name.vi}</span></span>
+              <span><span className="font-medium">{tr(c.name, lang)}</span> {lang !== "vi" && <span className="text-muted">{c.name.vi}</span>}</span>
               <span className="num text-xs text-muted">{c.iata}</span>
             </li>
           ))}
@@ -96,26 +100,25 @@ export function CityPicker({ cities, compact }: { cities: CityIndexRow[]; compac
 export function Header({ cities }: { cities: CityIndexRow[] }) {
   const { t } = usePrefs();
   const path = usePathname();
-  const { lang } = usePrefs();
-  const nav = [{ href: "/country/", label: t.navCountry }, { href: "/compare/", label: t.navCompare },
-    { href: "/sources/", label: lang === "ru" ? "Источники" : "Sources" }, { href: "/about/", label: t.navAbout }];
+  const nav = [{ href: "/country/", label: t.navCountry }, { href: "/markets/", label: t.navMarkets }, { href: "/compare/", label: t.navCompare },
+    { href: "/sources/", label: t.navSources }, { href: "/about/", label: t.navAbout }];
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-bg/90 backdrop-blur supports-[backdrop-filter]:bg-bg/75">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-2 focus:z-50 focus:rounded focus:bg-surface focus:px-3 focus:py-2">{t.skip}</a>
       <div className="mx-auto flex h-14 max-w-page items-center gap-3 px-4 sm:gap-5 sm:px-6">
         <Logo />
-        <nav aria-label="Основная" className="hidden items-center gap-1 lg:flex">
+        <nav aria-label={t.home} className="hidden items-center gap-1 xl:flex">
           {nav.map((n) => (
-            <Link key={n.href} href={n.href} aria-current={path === n.href ? "page" : undefined}
-              className={cx("rounded-pill px-3 py-1.5 text-sm", path === n.href ? "bg-sunken text-ink" : "text-muted hover:text-ink")}>{n.label}</Link>
+            <Link key={n.href} href={n.href} aria-current={path?.startsWith(n.href) ? "page" : undefined}
+              className={cx("whitespace-nowrap rounded-pill px-3 py-1.5 text-sm font-medium", path?.startsWith(n.href) || (n.href === "/markets/" && path?.startsWith("/market/")) ? "bg-ink text-bg" : "text-muted hover:text-ink")}>{n.label}</Link>
           ))}
         </nav>
         <div className="ml-auto hidden sm:block"><CityPicker cities={cities} compact /></div>
         <div className="ml-auto flex items-center gap-1 sm:ml-0"><LangToggle /><ThemeToggle /></div>
       </div>
-      <nav aria-label="Основная (мобильная)" className="flex gap-1 overflow-x-auto px-4 pb-2 lg:hidden">
+      <nav aria-label={t.home} className="no-scrollbar mx-auto flex max-w-page gap-1 overflow-x-auto px-4 pb-2 sm:px-6 xl:hidden">
         {nav.map((n) => (
-          <Link key={n.href} href={n.href} className={cx("whitespace-nowrap rounded-pill px-3 py-1 text-sm", path === n.href ? "bg-sunken" : "text-muted")}>{n.label}</Link>
+          <Link key={n.href} href={n.href} className={cx("whitespace-nowrap rounded-pill px-3 py-1 text-sm font-medium", path?.startsWith(n.href) ? "bg-ink text-bg" : "text-muted")}>{n.label}</Link>
         ))}
       </nav>
     </header>
@@ -125,7 +128,7 @@ export function Header({ cities }: { cities: CityIndexRow[] }) {
 export function Crumbs({ items }: { items: { href?: string; label: string }[] }) {
   const { t } = usePrefs();
   return (
-    <nav aria-label="Хлебные крошки" className="text-sm text-muted">
+    <nav aria-label={t.home} className="text-sm text-muted">
       <ol className="flex flex-wrap items-center gap-1.5">
         <li><Link href="/" className="hover:text-ink">{t.home}</Link></li>
         {items.map((it, i) => (

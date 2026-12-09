@@ -4,12 +4,47 @@ import type { Lang } from "./types";
  * «Как это читать» for every report block: what it shows, how the numbers are put together, and which sources feed it.
  * `sources` = source kinds/ids from the report's `sources` list; the panel shows links for the ones connected.
  */
-export type BlockId = "forecast" | "bridge" | "drivers" | "advice" | "markets" | "history" | "season" | "byMarket" | "flights" | "events" | "kpis" | "sources";
+export type BlockId = "forecast" | "bridge" | "drivers" | "advice" | "markets" | "history" | "season" | "byMarket" | "flights" | "events" | "kpis" | "sources"
+  | "crowd" | "happenings" | "marketPage";
 
 interface Ex { what: string; how: string[]; read?: string; sources: string[] }
 
 export const EXPLAIN: Record<Lang, Record<BlockId, Ex>> = {
   ru: {
+    crowd: {
+      what: "Каждый день периода: ожидаемый поток (цвет) и события, которые на него приходятся.",
+      how: [
+        "Число дня — дневной прогноз (для 90 дней — среднее за неделю).",
+        "Цвет — сравнение со средним днём выбранного периода: спокойно (ниже −10%), обычно, оживлённо (выше +10%), пик (выше +25%).",
+        "Значок события — праздник, фестиваль, спортивное событие или выходные в стране гостей.",
+      ],
+      read: "Пиковые и оживлённые дни — кандидаты на усиленную смену и дополнительные закупки.",
+      sources: ["stats", "flights", "holidays"],
+    },
+    happenings: {
+      what: "Что происходит в городе и в странах гостей в ближайшие месяцы, насколько это важно и сколько людей может добавить.",
+      how: [
+        "Календарь собран вручную и проверен по официальным публикациям: государственные праздники, фестивали, спорт, новогодние программы. У каждого события есть ссылка на источник.",
+        "Даты по лунному календарю (Тет, полнолуния в Хойане, храмовые праздники) считаются автоматически по вьетнамскому лунному календарю.",
+        "Новости о фестивалях из RSS добавляются сами, если в тексте указана дата.",
+        "Значимость (0–100) — масштаб события, длительность, известное число гостей; для праздников в странах гостей — доля этой страны в потоке города.",
+        "Дополнительные люди = обычный поток в эти дни × типичный прирост для событий такого масштаба, диапазон ±50%.",
+        "Отметка «уже в прогнозе» — модель уже учитывает это событие, его не нужно прибавлять второй раз.",
+      ],
+      read: "Смотрите на события «сверх прогноза»: в эти дни людей может быть больше, чем показывает основное число.",
+      sources: ["holidays", "news", "events_calendar"],
+    },
+    marketPage: {
+      what: "Всё, что происходит в стране гостей и влияет на поездки во Вьетнам.",
+      how: [
+        "Погода: NASA POWER (факт) и MET Norway (прогноз на 9 дней) в крупных городах страны, отклонение от климатической нормы.",
+        "Интерес: просмотры статей о Вьетнаме и его городах в Википедии на языке страны — бесплатная замена поисковой статистике.",
+        "Курс: Банк России, сколько донгов дают за единицу валюты.",
+        "Тон новостей: GDELT, как СМИ страны пишут о Вьетнаме.",
+        "Ожидание по стране — модель, которая связывает эти сигналы с реальными прибытиями из этой страны в прошлом.",
+      ],
+      sources: ["signals", "news", "stats"],
+    },
     kpis: {
       what: "Четыре быстрых ориентира: как шёл поток последний месяц, насколько сейчас сезон, что с авиатрафиком и сколько было заметных событий.",
       how: [
@@ -117,6 +152,40 @@ export const EXPLAIN: Record<Lang, Record<BlockId, Ex>> = {
     },
   },
   en: {
+    crowd: {
+      what: "Every day of the period: the expected flow (colour) and the events that fall on it.",
+      how: [
+        "A day's number is the daily forecast (weekly average for 90 days).",
+        "Colour compares with the average day of the chosen period: quiet (below −10%), usual, busy (above +10%), peak (above +25%).",
+        "An event icon marks a holiday, festival, sports event or days off in a guests' country.",
+      ],
+      read: "Peak and busy days are the ones to staff up and stock up for.",
+      sources: ["stats", "flights", "holidays"],
+    },
+    happenings: {
+      what: "What is happening in the city and in guests' countries in the coming months, how much it matters and how many people it may add.",
+      how: [
+        "The calendar is curated and checked against official publications: public holidays, festivals, sport, New Year programmes. Every event links to its source.",
+        "Lunar dates (Tết, Hội An full moons, temple festivals) are computed automatically from the Vietnamese lunar calendar.",
+        "Festival news from RSS is added on its own when the article states a date.",
+        "Significance (0–100) — the event's scale, length and known attendance; for holidays abroad — that country's share of the city's flow.",
+        "Extra people = the usual flow on those days × the typical lift for events of that scale, range ±50%.",
+        "«Already in the forecast» — the model already accounts for this event; don't add it twice.",
+      ],
+      read: "Watch the events «on top of the forecast»: on those days there may be more people than the main number shows.",
+      sources: ["holidays", "news", "events_calendar"],
+    },
+    marketPage: {
+      what: "Everything happening in a guests' country that affects trips to Vietnam.",
+      how: [
+        "Weather: NASA POWER (observed) and MET Norway (9-day forecast) in the country's main cities, vs the climate normal.",
+        "Interest: views of articles about Vietnam and its cities on Wikipedia in that language — a free stand-in for search data.",
+        "Exchange rate: Bank of Russia, dong per unit of the currency.",
+        "News tone: GDELT, how the country's media write about Vietnam.",
+        "The country outlook is a model linking these signals to real past arrivals from that country.",
+      ],
+      sources: ["signals", "news", "stats"],
+    },
     kpis: {
       what: "Four quick markers: how the last month went, how strong the season is, air traffic and notable events.",
       how: [
@@ -214,6 +283,141 @@ export const EXPLAIN: Record<Lang, Record<BlockId, Ex>> = {
       sources: [],
     },
   },
+  vi: {
+    crowd: {
+      what: "Từng ngày trong giai đoạn: lượng khách dự kiến (màu sắc) và các sự kiện rơi vào ngày đó.",
+      how: [
+        "Con số của mỗi ngày là dự báo theo ngày (với 90 ngày là trung bình theo tuần).",
+        "Màu so sánh với ngày trung bình của giai đoạn đã chọn: vắng (dưới −10%), bình thường, đông (trên +10%), cao điểm (trên +25%).",
+        "Biểu tượng sự kiện đánh dấu ngày lễ, lễ hội, sự kiện thể thao hoặc kỳ nghỉ tại nước của khách.",
+      ],
+      read: "Những ngày đông và cao điểm là lúc nên tăng ca và nhập thêm hàng.",
+      sources: ["stats", "flights", "holidays"],
+    },
+    happenings: {
+      what: "Những gì đang diễn ra tại thành phố và tại các nước có khách trong những tháng tới, mức độ quan trọng và số khách có thể tăng thêm.",
+      how: [
+        "Lịch được biên soạn và đối chiếu với các nguồn chính thức: ngày lễ, lễ hội, thể thao, chương trình đón năm mới. Mỗi sự kiện đều có đường dẫn tới nguồn.",
+        "Các ngày theo âm lịch (Tết, đêm rằm Hội An, lễ hội đền chùa) được tính tự động theo lịch âm Việt Nam.",
+        "Tin về lễ hội từ RSS được tự động thêm vào nếu bài viết có ghi ngày.",
+        "Mức độ quan trọng (0–100) — quy mô, thời gian kéo dài, số người tham dự đã biết; với kỳ nghỉ ở nước ngoài — tỷ trọng của nước đó trong lượng khách của thành phố.",
+        "Số khách tăng thêm = lượng khách thường lệ trong những ngày đó × mức tăng điển hình của sự kiện cùng quy mô, biên độ ±50%.",
+        "Nhãn «đã có trong dự báo» — mô hình đã tính đến sự kiện này, không cần cộng thêm lần nữa.",
+      ],
+      read: "Hãy chú ý các sự kiện «ngoài dự báo»: vào những ngày đó lượng khách có thể cao hơn con số chính.",
+      sources: ["holidays", "news", "events_calendar"],
+    },
+    marketPage: {
+      what: "Mọi điều đang diễn ra tại nước của khách có ảnh hưởng đến các chuyến đi Việt Nam.",
+      how: [
+        "Thời tiết: NASA POWER (thực tế) và MET Norway (dự báo 9 ngày) tại các thành phố lớn của nước đó, so với mức trung bình khí hậu.",
+        "Mức quan tâm: lượt xem các bài viết về Việt Nam và các thành phố trên Wikipedia bằng tiếng của nước đó — thay thế miễn phí cho dữ liệu tìm kiếm.",
+        "Tỷ giá: Ngân hàng Trung ương Nga, số đồng Việt Nam đổi được một đơn vị tiền tệ.",
+        "Sắc thái tin tức: GDELT, cách báo chí nước đó viết về Việt Nam.",
+        "Triển vọng theo quốc gia là mô hình liên kết các tín hiệu này với lượt khách thực tế từ nước đó trong quá khứ.",
+      ],
+      sources: ["signals", "news", "stats"],
+    },
+    kpis: {
+      what: "Bốn chỉ số nhanh: tháng vừa qua ra sao, mùa vụ mạnh đến đâu, tình hình hàng không và các sự kiện lớn sắp tới.",
+      how: [
+        "30 ngày qua — tổng lượt khách trong 30 ngày tính đến hôm qua, so với cùng các ngày năm trước.",
+        "Tính mùa vụ — tháng này so với tháng trung bình của năm (1,00 là bình thường). Không tính 2020–2022.",
+        "Chuyến bay trong tuần — số chuyến bay đến sân bay so với cùng tuần năm trước (nếu sân bay đã được kết nối).",
+        "Sự kiện lớn — số ngày lễ, lễ hội và kỳ nghỉ lớn tại nước của khách trong 30 ngày tới.",
+      ],
+      sources: ["stats", "flights", "holidays"],
+    },
+    forecast: {
+      what: "Mỗi ngày có bao nhiêu người đến: bên trái là số thực tế, bên phải là dự báo và khoảng có 80% khả năng chứa con số thật.",
+      how: [
+        "Số liệu thống kê chính thức hằng tháng (của tỉnh hoặc Cục Thống kê) được chia ra theo ngày dựa trên chuyến bay thực tế, nếu không có thì theo đặc điểm điển hình của các ngày trong tuần.",
+        "Hai mô hình cùng chạy: Prophet (xu hướng, mùa vụ, ngày lễ của Việt Nam và các nước có khách) và mô hình mùa vụ «cùng kỳ năm trước × mức tăng hiện tại». Trọng số được chọn theo mô hình nào dự đoán quá khứ chính xác hơn.",
+        "Độ rộng của khoảng dự báo không đặt thủ công: được điều chỉnh sao cho 80% số liệu thực tế trong quá khứ nằm bên trong.",
+        "Trên dự báo nền còn có phần điều chỉnh theo các nước có khách (thời tiết, mức quan tâm, tỷ giá, sắc thái tin tức), tối đa ±15% cho mỗi nước.",
+      ],
+      read: "Hãy nhìn cả khoảng dự báo chứ không chỉ một đường: nhập hàng theo mức thấp, xếp ca ngày cao điểm theo mức cao.",
+      sources: ["stats", "flights", "holidays", "signals"],
+    },
+    bridge: {
+      what: "Con số cuối cùng được hình thành thế nào: từ mức thường lệ của những ngày này đến dự báo.",
+      how: [
+        "Mức thường lệ — trung bình của cùng các ngày trong ba năm bình thường gần nhất (không tính 2020–2022).",
+        "Xu hướng và lịch — mô hình điều chỉnh mức thường lệ theo tăng trưởng, mùa vụ và ngày lễ.",
+        "Tín hiệu các nước — điều chỉnh theo các nước có khách: thời tiết, mức quan tâm, tiền tệ, tin tức.",
+        "Mốc «năm trước» cho biết cùng các ngày năm ngoái để đối chiếu.",
+      ],
+      sources: ["stats", "signals"],
+    },
+    drivers: {
+      what: "Từng nguyên nhân làm dự báo tăng hoặc giảm và mức đóng góp của chúng.",
+      how: [
+        "Lịch và xu hướng: ảnh hưởng của mùa vụ, ngày lễ và tăng trưởng dài hạn trong mô hình Prophet so với đường nền.",
+        "Tín hiệu: với mỗi nước, mức lệch của tín hiệu so với bình thường nhân với độ nhạy mà mô hình tìm được từ dữ liệu quá khứ.",
+        "Thanh hướng sang phải làm tăng khách, sang trái làm giảm khách. Độ dài thể hiện mức mạnh yếu tương đối.",
+      ],
+      sources: ["stats", "signals", "holidays"],
+    },
+    advice: {
+      what: "Gợi ý thiết thực cho quán cà phê, quán bar, nhà hàng hoặc khách sạn.",
+      how: [
+        "Văn bản được tạo theo mẫu chỉ từ các con số đã tính; không thêm con số mới.",
+        "Gợi ý phụ thuộc vào hướng dự báo (tăng trên 3%, giảm trên 3% so với năm trước, hoặc ổn định), các ngày lễ và sự kiện sắp tới, thị trường nước ngoài lớn nhất, rủi ro thời tiết và triển vọng của từng nước.",
+      ],
+      sources: [],
+    },
+    markets: {
+      what: "Khách nước ngoài đến từ đâu và nên kỳ vọng gì ở từng nước trong giai đoạn đã chọn.",
+      how: [
+        "Tỷ trọng của mỗi nước lấy từ số liệu chính thức về lượt khách theo quốc tịch (nếu không có thì theo chuyến bay hoặc trung bình cả nước).",
+        "Với mỗi nước, hệ thống thu thập các tín hiệu: lượt xem bài viết về thành phố trên Wikipedia bằng tiếng của nước đó, thời tiết so với bình thường, tỷ giá so với VND, sắc thái tin tức về Việt Nam, ngày lễ, các sự kiện.",
+        "Độ nhạy với từng tín hiệu được ước tính bằng hồi quy trên dữ liệu quá khứ và được «kéo» về các giá trị hợp lý đặt trước khi dữ liệu còn ít.",
+        "Triển vọng của mỗi nước được giới hạn ±15%. Phần đóng góp vào thành phố = tỷ lệ khách nước ngoài × tỷ trọng của nước đó × triển vọng.",
+      ],
+      read: "Một nước có triển vọng giảm không phải là thảm họa, mà là tín hiệu để chuyển quảng cáo và thực đơn sang các thị trường đang tăng.",
+      sources: ["signals", "stats", "news"],
+    },
+    history: {
+      what: "Toàn bộ lượt khách từ năm 2019: theo tháng, theo năm hoặc chồng các năm lên nhau.",
+      how: [
+        "Mỗi tháng lấy từ nguồn tốt nhất hiện có: số liệu chính thức ưu tiên hơn số liệu tải lên, số liệu tải lên ưu tiên hơn dữ liệu mẫu. Không tính trùng.",
+        "Phần gạch chéo — tháng đó vẫn là dữ liệu mẫu (chưa có số liệu thống kê thật). Màu nhạt — số ước tính, không phải con số công bố.",
+        "Mức thay đổi của một giai đoạn được so với giai đoạn liền trước có cùng độ dài; «so với 2019» là so với mức trước COVID.",
+      ],
+      read: "Chồng các năm lên nhau giúp thấy mùa du lịch năm nay đến sớm hay muộn hơn thường lệ.",
+      sources: ["stats"],
+    },
+    season: {
+      what: "Bản đồ «tháng × năm»: lượng khách cao hay thấp hơn thường lệ vào lúc nào.",
+      how: ["Màu — lượt khách trong tháng.", "Khi rê chuột — mức chênh so với bình thường của tháng đó (trung bình mọi năm trừ 2020–2022)."],
+      sources: ["stats"],
+    },
+    byMarket: {
+      what: "Số khách từ mỗi nước theo từng năm.",
+      how: ["Lượt khách hằng tháng theo quốc tịch của Cục Thống kê, cộng lại theo năm. Năm chưa đủ dữ liệu có ghi số tháng.", "Những năm chỉ có dữ liệu mẫu được đánh dấu gạch chéo."],
+      sources: ["stats"],
+    },
+    flights: {
+      what: "Số chuyến bay đến sân bay và nước khởi hành.",
+      how: ["Chuyến bay đến theo ngày từ AeroDataBox (gói miễn phí, nếu đã kết nối). Quốc gia được xác định theo sân bay khởi hành."],
+      sources: ["flights"],
+    },
+    events: {
+      what: "Tin tức ảnh hưởng đến lượng khách: thị thực, chuyến bay, lễ hội, thời tiết, kinh tế, chính trị.",
+      how: [
+        "Chuyên mục du lịch của các báo được đọc qua RSS mỗi 30 phút.",
+        "Bộ quy tắc phân loại tin theo loại, quốc gia, thành phố và gán mức ảnh hưởng từ −1 đến +1.",
+        "Ảnh hưởng giảm dần theo thời gian (thường giảm một nửa sau 14 ngày), nên tin cũ hầu như không làm thay đổi dự báo.",
+        "Đường dẫn mở bài viết gốc.",
+      ],
+      sources: ["news"],
+    },
+    sources: {
+      what: "Tất cả các nguồn tạo nên báo cáo này, kèm đường dẫn và thời gian cập nhật gần nhất.",
+      how: ["Việc thu thập chạy tự động theo lịch. Nếu một nguồn không phản hồi, báo cáo giữ dữ liệu tốt gần nhất và đánh dấu nguồn đó."],
+      sources: [],
+    },
+  },
 };
 
 /** New UI strings for the redesigned report (kept apart from the base dictionary). */
@@ -277,5 +481,35 @@ export const COPY = {
     step3: "Adjust", step3b: "Signals from guests' home countries shift the forecast: cold in Seoul, cheaper rouble, new flights.",
     step4: "Explain", step4b: "Every block has «How to read this»: what it shows, how it's computed, links to sources.",
     citiesGrid: "Cities", seeSources: "All sources",
+  },
+  vi: {
+    howToRead: "Cách đọc", whatShows: "Biểu thị gì", howBuilt: "Được tính thế nào", whereFrom: "Dữ liệu lấy từ đâu", tip: "Gợi ý",
+    noLinkedSources: "Không có nguồn bên ngoài — được tính từ dữ liệu ở trên.",
+    chapters: { forecast: "Dự báo", why: "Vì sao", markets: "Khách theo quốc gia", history: "Lịch sử", events: "Tin tức", sources: "Nguồn dữ liệu" },
+    onThisPage: "Trong báo cáo",
+    bridgeTitle: "Con số này được hình thành thế nào", bridgeNormal: "Mức thường lệ", bridgeModel: "Xu hướng và lịch", bridgeSignals: "Tín hiệu các nước",
+    bridgeResult: "Dự báo", bridgeLY: "năm trước",
+    bridgeLead: (n: string, ly: string) => `Dự báo ${n}; cùng các ngày năm trước có ${ly}.`,
+    advice: "Quán của bạn nên làm gì",
+    histTitle: "Thống kê dài hạn", range: "Giai đoạn", r1: "12 tháng", r3: "3 năm", r5: "5 năm", rall: "Từ 2019",
+    metricLbl: "Chỉ tiêu", mTotal: "Tất cả", mIntl: "Khách nước ngoài", mDom: "Khách nội địa",
+    viewLbl: "Kiểu xem", vMonth: "Theo tháng", vYear: "Theo năm", vOverlay: "Chồng các năm",
+    statSum: "Tổng trong giai đoạn", statAvg: "Trung bình mỗi tháng", statPeak: "Tháng cao nhất", statPrev: "So với giai đoạn tương tự trước đó", stat2019: "So với mức 2019",
+    demoMonths: (n: number) => `dữ liệu mẫu: ${n} tháng`, estimated: "ước tính", official: "chính thức", demoLegend: "dữ liệu mẫu", estimateLegend: "ước tính",
+    download: "Tải CSV", byMarketTitle: "Khách theo quốc gia, theo năm", monthsShort: (n: number) => `${n} tháng`,
+    seasonTitle: "Tính mùa vụ: tháng × năm",
+    eventsAll: "Tất cả tin tức và nguồn", filterAll: "Tất cả", noEventsType: "Không có sự kiện thuộc loại này.",
+    openSource: "Mở nguồn", demoNoLink: "ví dụ mẫu, không có đường dẫn",
+    marketEventsLead: "Các sự kiện được tính vào triển vọng theo quốc gia",
+    sourcesTitle: "Nguồn của báo cáo này", updatedAgo: (h: string) => `cập nhật ${h}`, notYet: "chưa cập nhật", failed: "lần chạy gần nhất bị lỗi",
+    srcFreq: "Tần suất", srcLicense: "Điều khoản", srcFeeds: "Dùng cho",
+    sourcesPage: "Nguồn dữ liệu và tin tức", sourcesLead: "Tất cả những gì dịch vụ đọc: số liệu thống kê chính thức, tín hiệu từ các nước có khách, tin tức. Chỉ dùng nguồn mở miễn phí, thu thập tự động theo lịch.",
+    feedsTitle: "Các nguồn tin dịch vụ đọc", newsArchive: "Lưu trữ tin tức 120 ngày", searchNews: "Tìm tin tức", allCities: "Tất cả thành phố",
+    countryWide: "cả nước", connected: "đã kết nối", notConnected: "chưa kết nối", demoSrc: "mẫu",
+    howItWorks: "Dự báo hoạt động thế nào", step1: "Thu thập", step1b: "Số liệu thống kê chính thức của Việt Nam, thời tiết, tỷ giá, mức quan tâm đến các thành phố và tin tức — tự động, từ các nguồn mở miễn phí.",
+    step2: "Tính toán", step2b: "Hai mô hình dự báo lượng khách theo ngày; trọng số được chọn theo mô hình nào dự đoán quá khứ chính xác hơn.",
+    step3: "Điều chỉnh", step3b: "Tín hiệu từ các nước có khách làm dịch chuyển dự báo: trời lạnh ở Seoul, đồng rúp rẻ hơn, đường bay mới.",
+    step4: "Giải thích", step4b: "Mỗi mục đều có «Cách đọc»: biểu thị gì, tính thế nào và đường dẫn tới nguồn.",
+    citiesGrid: "Thành phố", seeSources: "Tất cả nguồn",
   },
 };

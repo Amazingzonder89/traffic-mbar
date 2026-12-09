@@ -2,6 +2,7 @@
 import { ExternalLink, Rss, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { COPY } from "@/lib/explain";
+import { pick, tr } from "@/lib/i18n";
 import { usePrefs } from "@/lib/prefs";
 import type { SourcesPayload } from "@/lib/types";
 import { Crumbs } from "../ui/chrome";
@@ -22,12 +23,12 @@ export function SourcesPage({ p }: { p: SourcesPayload }) {
   const types = useMemo(() => [...new Set(p.news.map((n) => n.type))], [p.news]);
   const cities = useMemo(() => {
     const m = new Map<string, string>();
-    p.news.forEach((n) => n.city && m.set(n.city.iata, n.city.name[lang]));
+    p.news.forEach((n) => n.city && m.set(n.city.iata, tr(n.city.name, lang)));
     return [...m.entries()];
   }, [p.news, lang]);
   const news = p.news.filter((n) => (ty === "all" || n.type === ty)
     && (city === "all" || (city === "VN" ? !n.city : n.city?.iata === city))
-    && (!q || `${n.title[lang]} ${n.summary[lang]} ${n.source}`.toLowerCase().includes(q.toLowerCase())));
+    && (!q || `${tr(n.title, lang)} ${tr(n.summary, lang)} ${n.source}`.toLowerCase().includes(q.toLowerCase())));
 
   return (
     <div className="mx-auto max-w-page px-4 sm:px-6">
@@ -38,16 +39,16 @@ export function SourcesPage({ p }: { p: SourcesPayload }) {
           <p className="measure mt-4 text-lg leading-8 text-muted text-pretty">{c.sourcesLead}</p>
         </div>
         <dl className="grid grid-cols-3 gap-4 border-y border-line py-4 lg:border-y-0 lg:border-l lg:py-0 lg:pl-8">
-          <div><dt className="text-xs text-muted">{lang === "ru" ? "Источников" : "Sources"}</dt><dd className="font-display text-2xl font-semibold num">{real.length}</dd></div>
-          <div><dt className="text-xs text-muted">{lang === "ru" ? "Работают" : "Working"}</dt><dd className="font-display text-2xl font-semibold num">{okN}</dd></div>
-          <div><dt className="text-xs text-muted">{lang === "ru" ? "Новостей, 120 дн." : "News, 120 d"}</dt><dd className="font-display text-2xl font-semibold num">{p.news.length}</dd></div>
+          <div><dt className="text-xs text-muted">{pick(lang, "Источников", "Sources", "Nguồn")}</dt><dd className="font-display text-2xl font-semibold num">{real.length}</dd></div>
+          <div><dt className="text-xs text-muted">{pick(lang, "Работают", "Working", "Đang hoạt động")}</dt><dd className="font-display text-2xl font-semibold num">{okN}</dd></div>
+          <div><dt className="text-xs text-muted">{pick(lang, "Новостей, 120 дн.", "News, 120 d", "Tin tức, 120 ngày")}</dt><dd className="font-display text-2xl font-semibold num">{p.news.length}</dd></div>
         </dl>
       </header>
 
       <div className="grid gap-6">
         {groups.map((g) => (
           <Card key={g} className="p-4 sm:p-6">
-            <h2 className="mb-2 text-xl font-semibold">{p.groups[g]?.[lang] ?? g}</h2>
+            <h2 className="mb-2 text-xl font-semibold">{tr(p.groups[g], lang) || g}</h2>
             <ul>{p.sources.filter((s) => s.group === g).sort((a, b) => Number(a.demo) - Number(b.demo) || Number(b.connected) - Number(a.connected))
               .map((s) => <SourceRow key={s.id} s={s} />)}</ul>
           </Card>
@@ -63,7 +64,7 @@ export function SourcesPage({ p }: { p: SourcesPayload }) {
               <Rss size={14} className="mt-0.5 shrink-0 text-warning" aria-hidden />
               <span className="min-w-0"><span className="block font-medium">{f.name}</span>
                 <span className="block truncate text-xs text-muted">{f.url.replace(/^https?:\/\//, "")}</span>
-                <span className="text-xs text-muted">{f.kind === "stats" ? (lang === "ru" ? "цифры провинций" : "provincial figures") : (lang === "ru" ? "события" : "events")}</span></span>
+                <span className="text-xs text-muted">{f.kind === "stats" ? pick(lang, "цифры провинций", "provincial figures", "số liệu các tỉnh") : pick(lang, "события", "events", "sự kiện")}</span></span>
               <ExternalLink size={12} className="ml-auto mt-1 shrink-0 text-muted" aria-hidden />
             </a></li>
           ))}
@@ -91,7 +92,7 @@ export function SourcesPage({ p }: { p: SourcesPayload }) {
         </div>
         {news.length ? (
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {news.map((n) => <li key={n.id}><NewsCard n={n} city={n.city ? n.city.name[lang] : c.countryWide} /></li>)}
+            {news.map((n) => <li key={n.id}><NewsCard n={n} city={n.city ? tr(n.city.name, lang) : c.countryWide} /></li>)}
           </ul>
         ) : <p className="text-sm text-muted">{c.noEventsType}</p>}
       </section>

@@ -1,55 +1,61 @@
-@import "@fontsource-variable/literata/index.css";
-@import "@fontsource/ibm-plex-sans/400.css";
-@import "@fontsource/ibm-plex-sans/500.css";
-@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource-variable/commissioner/index.css";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* ── Tokens. Light = «известняк Халонга», dark = «ночное море». RGB triplets for Tailwind alpha. ── */
+/* ── Tokens. Light = «утро у моря» (cool mist, deep sea ink), dark = «ночная бухта». RGB triplets for Tailwind alpha.
+   Accent = sea; marigold (Tết flowers, lanterns) is reserved for events; green/red only for up/down, always with an icon. */
 :root {
-  --bg: 236 232 223;        /* #ECE8DF limestone */
-  --surface: 247 245 239;   /* #F7F5EF */
-  --sunken: 227 222 210;    /* #E3DED2 */
-  --line: 211 205 191;      /* #D3CDBF */
-  --ink: 27 43 47;          /* #1B2B2F sea ink */
-  --muted: 86 102 106;      /* #56666A  5.6:1 on surface */
-  --faint: 138 148 150;     /* decorative only */
-  --accent: 11 92 94;       /* #0B5C5E Hạ Long teal */
-  --accent-ink: 11 92 94;
-  --on-accent: 247 245 239;
-  --lantern: 196 122 18;    /* #C47A12 Hội An lantern amber */
-  --positive: 10 107 86;    /* #0A6B56 */
-  --negative: 168 69 42;    /* #A8452A */
-  --warning: 154 91 0;      /* #9A5B00 */
-  --info: 63 78 154;
-  --s1: 0 144 124;          /* series — validated: dataviz validate_palette light */
-  --s2: 196 122 18;
-  --s3: 91 79 168;
-  --shadow: 27 43 47;
+  --bg: 243 246 247;        /* #F3F6F7 mist */
+  --surface: 255 255 255;
+  --sunken: 232 238 240;    /* #E8EEF0 */
+  --line: 213 223 227;      /* #D5DFE3 */
+  --ink: 15 36 48;          /* #0F2430 deep sea */
+  --muted: 79 102 112;      /* #4F6670  6.0:1 on white */
+  --faint: 142 162 170;     /* decorative only */
+  --accent: 11 110 138;     /* #0B6E8A sea */
+  --accent-ink: 10 94 118;
+  --on-accent: 255 255 255;
+  --lantern: 227 155 27;    /* #E39B1B marigold — events */
+  --positive: 19 128 90;    /* #13805A */
+  --negative: 194 54 74;    /* #C2364A */
+  --warning: 138 90 0;      /* #8A5A00 text on light */
+  --info: 74 85 162;
+  --s1: 0 130 158;          /* series #00829E #B87400 #6A5ACD — dataviz validate_palette light: all pass */
+  --s2: 184 116 0;
+  --s3: 106 90 205;
+  --c0: 214 233 238;        /* crowd: quiet → peak */
+  --c1: 150 205 219;
+  --c2: 54 158 184;
+  --c3: 9 96 122;
+  --shadow: 15 36 48;
   --dur-fast: 150ms; --dur-base: 220ms; --dur-slow: 420ms;
   --ease-tide: cubic-bezier(.22,.8,.24,1);
   color-scheme: light;
 }
 [data-theme="dark"] {
-  --bg: 14 26 30;           /* #0E1A1E */
-  --surface: 21 35 42;      /* #15232A */
-  --sunken: 11 21 25;
-  --line: 42 59 65;
-  --ink: 231 226 214;
-  --muted: 163 175 174;
-  --faint: 108 122 123;
-  --accent: 92 194 182;
-  --accent-ink: 127 211 200;
-  --on-accent: 14 26 30;
-  --lantern: 227 166 69;
-  --positive: 92 201 168;
-  --negative: 240 138 106;
-  --warning: 232 178 90;
+  --bg: 12 26 33;           /* #0C1A21 */
+  --surface: 18 37 46;      /* #12252E */
+  --sunken: 10 21 27;
+  --line: 36 64 75;
+  --ink: 230 238 240;
+  --muted: 156 178 186;
+  --faint: 98 122 131;
+  --accent: 76 195 217;
+  --accent-ink: 122 212 230;
+  --on-accent: 12 26 33;
+  --lantern: 242 179 61;
+  --positive: 63 208 143;
+  --negative: 255 122 138;
+  --warning: 242 190 96;
   --info: 159 168 240;
-  --s1: 20 169 157;         /* validated: dataviz validate_palette dark */
-  --s2: 204 141 34;
-  --s3: 134 118 224;
+  --s1: 31 163 184;         /* #1FA3B8 #D08C1C #9688F0 — validate_palette dark: all pass */
+  --s2: 208 140 28;
+  --s3: 150 136 240;
+  --c0: 24 52 63;
+  --c1: 26 92 112;
+  --c2: 38 141 168;
+  --c3: 102 210 232;
   --shadow: 0 0 0;
   color-scheme: dark;
 }
@@ -57,7 +63,7 @@
 @layer base {
   html { -webkit-text-size-adjust: 100%; }
   body { @apply bg-bg text-ink font-sans antialiased; font-feature-settings: "kern"; }
-  h1, h2, h3 { @apply font-display; font-optical-sizing: auto; letter-spacing: -0.01em; }
+  h1, h2, h3 { @apply font-display; letter-spacing: -0.015em; }
   :focus-visible { outline: 2px solid rgb(var(--accent)); outline-offset: 2px; border-radius: 4px; }
   ::selection { background: rgb(var(--lantern) / .3); }
 }
@@ -83,7 +89,7 @@
 
 /* Recharts: strip library defaults, everything from tokens */
 .recharts-cartesian-grid line { stroke: rgb(var(--line)); }
-.recharts-text { fill: rgb(var(--muted)); font-size: 12px; font-family: "IBM Plex Sans", system-ui, sans-serif; }
+.recharts-text { fill: rgb(var(--muted)); font-size: 12px; font-family: "Commissioner Variable", system-ui, sans-serif; }
 .recharts-surface:focus, .recharts-wrapper:focus, .recharts-sector:focus { outline: none; }
 
 /* «Как это читать» panel opens like water rising, once */
@@ -99,3 +105,9 @@
 .rail-link::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 2px; border-radius: 2px;
   background: rgb(var(--accent)); opacity: 0; transform: scaleY(.3); transition: all var(--dur-base) var(--ease-tide); }
 .no-scrollbar { scrollbar-width: none; } .no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Comment popover («пояснение»): appears next to what it explains */
+.hint-pop { animation: rise var(--dur-fast) var(--ease-tide); }
+.crowd-0 { background: rgb(var(--c0)); } .crowd-1 { background: rgb(var(--c1)); }
+.crowd-2 { background: rgb(var(--c2)); color: rgb(var(--on-accent)); } .crowd-3 { background: rgb(var(--c3)); color: rgb(var(--on-accent)); }
+[data-theme="dark"] .crowd-3 { color: rgb(var(--bg)); }

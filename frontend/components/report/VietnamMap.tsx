@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { fmt } from "@/lib/i18n";
+import { fmt, tr } from "@/lib/i18n";
 import { usePrefs } from "@/lib/prefs";
 import type { CityIndexRow } from "@/lib/types";
 import { CONTEXT_PATH, MAP_H, MAP_W, VN_PATH, project } from "@/lib/vietnam-map";
@@ -26,7 +26,7 @@ export function VietnamMap({ cities }: { cities: CityIndexRow[] }) {
   const hc = cities.find((c) => c.iata === hover);
   return (
     <figure className="relative">
-      <svg viewBox={`0 0 ${MAP_W} ${MAP_H}`} className="h-auto w-full max-h-[640px]" role="group" aria-label={t.mapTitle}>
+      <svg viewBox={`-10 0 ${MAP_W + 80} ${MAP_H}`} className="h-auto w-full max-h-[640px]" role="group" aria-label={t.mapTitle}>
         <path d={CONTEXT_PATH} fill="rgb(var(--sunken))" opacity=".55" />
         <path d={VN_PATH} fill="rgb(var(--surface))" stroke="rgb(var(--line))" strokeWidth="1" strokeLinejoin="round" />
         {cities.map((c) => {
@@ -60,7 +60,7 @@ export function VietnamMap({ cities }: { cities: CityIndexRow[] }) {
       </figcaption>
       {hc && (
         <div className="pointer-events-none absolute right-0 top-0 rounded border border-line bg-surface px-3 py-2 text-xs shadow-lift num" aria-hidden>
-          <div className="font-medium">{hc.name[lang]}</div>
+          <div className="font-medium">{tr(hc.name, lang)}</div>
           {hc.tier === "full" ? <>
             <div>{t.forecast30}: {fmt.compact(hc.forecast_30d, lang)}</div>
             <div>{fmt.pct(hc.heat_pct, lang, 1)} {t.vsNormal}</div>

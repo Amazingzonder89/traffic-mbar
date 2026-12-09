@@ -16,7 +16,8 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangS] = useState<Lang>("ru");
   const [theme, setThemeS] = useState<Theme>("light");
   useEffect(() => {
-    setLangS(read<Lang>("lang", "ru"));
+    const l = read<string>("lang", "");
+    setLangS(l === "ru" || l === "en" || l === "vi" ? l : navigator.language?.startsWith("vi") ? "vi" : navigator.language?.startsWith("en") ? "en" : "ru");
     setThemeS((document.documentElement.dataset.theme as Theme) || "light");
   }, []);
   const setLang = useCallback((l: Lang) => { setLangS(l); write("lang", l); document.documentElement.lang = l; }, []);

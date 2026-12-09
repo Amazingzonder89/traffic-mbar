@@ -507,6 +507,25 @@ def city_index(payloads: dict[str, dict]) -> list[dict]:
     return out
 
 
+def _upcoming(payloads: dict[str, dict], days: str = "30") -> list[dict]:
+    """Landing teaser: the biggest events of the next 30 days across all cities (a nationwide one listed once)."""
+    seen: dict[str, dict] = {}
+    for iata, p in payloads.items():
+        if iata in ("VN", "INDEX") or iata.startswith("M-"):
+            continue
+        for e in (p.get("happenings") or {}).get("items", []):
+            if days not in e["horizons"] or e["kind"] == "market_holiday" or e["level"] not in ("high", "very_high"):
+                continue
+            k = f"{e['key']}:{e['start']}"
+            row = seen.setdefault(k, {k2: e[k2] for k2 in ("id", "key", "kind", "name", "when", "start", "end", "level",
+                                                          "significance", "in_forecast", "confidence")} | {"cities": [], "extra": 0})
+            row["cities"].append({"iata": iata, "name": p["city"]["name"]})
+            if e.get("inflow") and not e["in_forecast"]:
+                row["extra"] += max(e["inflow"]["extra"], 0)
+    out = sorted(seen.values(), key=lambda x: (x["start"], -x["significance"]))
+    return out[:8]
+
+
 def rebuild_all(today: date | None = None, run_backtest: bool = True) -> dict[str, dict]:
     today = today or date.today()
     payloads: dict[str, dict] = {}
@@ -539,6 +558,7 @@ def rebuild_all(today: date | None = None, run_backtest: bool = True) -> dict[st
             mkts[code] = mp
             payloads[mp["scope"]] = mp
         idx["markets"] = report_markets.market_index(mkts)
+        idx["upcoming"] = _upcoming(payloads)
         _save(db, "INDEX", idx, [])
         payloads["INDEX"] = idx
     return payloads

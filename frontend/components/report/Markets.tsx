@@ -1,10 +1,14 @@
 "use client";
 import { AlertTriangle, Banknote, CalendarDays, CloudRain, Newspaper, Search, ShieldCheck, Thermometer } from "lucide-react";
-import { fmt } from "@/lib/i18n";
+import Link from "next/link";
+import { dlabel, fmt, pick, tr } from "@/lib/i18n";
 import { usePrefs } from "@/lib/prefs";
 import type { Horizon, Markets as M, Risk, SignalDriver } from "@/lib/types";
 import { Badge, Card, Sparkline, Trend, cx } from "../ui/primitives";
 import { Block } from "../ui/Block";
+import { Hint } from "../ui/Hint";
+
+export const FLAG: Record<string, string> = { RU: "🇷🇺", KR: "🇰🇷", CN: "🇨🇳", KZ: "🇰🇿", JP: "🇯🇵", TW: "🇹🇼" };
 import { ExternalLink } from "lucide-react";
 import type { SourceInfo } from "@/lib/types";
 
@@ -27,7 +31,7 @@ export function SignalDrivers({ items }: { items: SignalDriver[] }) {
             <li key={d.key} className="grid grid-cols-[2rem_1fr_auto] items-center gap-3">
               <span className="flex h-8 w-8 items-center justify-center rounded-pill bg-lantern/15 text-warning"><Icon size={15} aria-hidden /></span>
               <div className="min-w-0">
-                <div className="text-sm text-pretty">{lang === "ru" ? d.label_ru : d.label_en}</div>
+                <div className="text-sm text-pretty">{dlabel(d, lang)}</div>
                 <div className="relative mt-1.5 h-1.5 rounded-pill bg-sunken" aria-hidden>
                   <span className="absolute top-0 h-1.5 w-px bg-muted" style={{ left: "50%" }} />
                   <span className={cx("absolute top-0 h-1.5 rounded-pill", pos ? "bg-positive" : "bg-negative")}
@@ -46,7 +50,8 @@ export function SignalDrivers({ items }: { items: SignalDriver[] }) {
 /** Value is shown neutrally (what happened); the small arrow is what it does to the forecast. */
 function Chip({ icon: Icon, label, value, demo, tone }: { icon: typeof Search; label: string; value: string; demo?: boolean; tone?: "pos" | "neg" | null }) {
   const { t, lang } = usePrefs();
-  const effect = tone === "pos" ? (lang === "ru" ? "повышает прогноз" : "raises the forecast") : tone === "neg" ? (lang === "ru" ? "снижает прогноз" : "lowers the forecast") : (lang === "ru" ? "почти не влияет" : "little effect");
+  const effect = tone === "pos" ? pick(lang, "повышает прогноз", "raises the forecast", "làm tăng dự báo")
+    : tone === "neg" ? pick(lang, "снижает прогноз", "lowers the forecast", "làm giảm dự báo") : pick(lang, "почти не влияет", "little effect", "hầu như không ảnh hưởng");
   return (
     <span title={`${effect}${demo ? ` · ${t.demo}` : ""}`}
       className={cx("inline-flex items-center gap-1.5 rounded-pill border px-2.5 py-1 text-xs", demo ? "border-dashed border-line" : "border-line")}>
@@ -65,7 +70,7 @@ export function MarketsPanel({ m, risk, hz, sources = [] }: { m: M; risk?: Risk;
   const RiskIcon = risk?.level === "low" ? ShieldCheck : AlertTriangle;
   return (
     <Block id="markets" flat quietTitle title={t.marketsTitle} explain="markets" sources={sources}
-      lead={<>{t.marketsLead(`${fmt.dec(m.intl_share, lang, 0)}%`)} {src.charAt(0).toUpperCase() + src.slice(1)}. {lang === "ru" ? "Стрелка у сигнала — повышает он прогноз или снижает." : "The arrow on a signal shows whether it raises or lowers the forecast."}</>}
+      lead={<>{t.marketsLead(`${fmt.dec(m.intl_share, lang, 0)}%`)} {src.charAt(0).toUpperCase() + src.slice(1)}. {pick(lang, "Стрелка у сигнала — повышает он прогноз или снижает.", "The arrow on a signal shows whether it raises or lowers the forecast.", "Mũi tên cạnh tín hiệu cho biết tín hiệu đó làm tăng hay giảm dự báo.")}</>}
       actions={
         <div className="flex items-center gap-2">
           {risk && <Badge tone={risk.level === "high" ? "negative" : risk.level === "medium" ? "warning" : "positive"} title={t.riskTip}
@@ -77,14 +82,16 @@ export function MarketsPanel({ m, risk, hz, sources = [] }: { m: M; risk?: Risk;
           const o = it.outlook_pct[hz];
           const s = it.signals;
           return (
-            <article key={it.code} className="grid gap-4 p-4 sm:p-5 lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_7rem]">
+            <article key={it.code} className="grid gap-4 p-4 sm:p-5 lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_9rem]">
               <div>
                 <div className="flex items-baseline justify-between gap-2">
-                  <h3 className="font-display text-lg font-semibold">{it.name[lang]}</h3>
+                  <h3 className="text-lg font-semibold"><Link href={`/market/${it.code}/`} className="hover:text-accent-ink hover:underline">
+                    <span aria-hidden className="mr-1.5">{FLAG[it.code]}</span>{tr(it.name, lang)}</Link></h3>
                   <span className="num text-sm text-muted">{fmt.dec(it.mix_pct, lang, 0)}%</span>
                 </div>
                 <div className="mt-2 h-2 rounded-pill bg-sunken" aria-hidden><div className="h-2 rounded-pill bg-s1" style={{ width: `${(it.mix_pct / maxMix) * 100}%` }} /></div>
-                <p className="mt-1 text-xs text-muted">{t.share}</p>
+                <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">{t.share}<Hint text={t.hint.mix} /></p>
+                <Link href={`/market/${it.code}/`} className="mt-2 inline-block text-xs font-medium text-accent-ink hover:underline">{t.openCountry}</Link>
               </div>
               <div className="flex flex-col gap-3">
                 <div className="flex flex-wrap gap-2">
@@ -100,19 +107,19 @@ export function MarketsPanel({ m, risk, hz, sources = [] }: { m: M; risk?: Risk;
                 </div>
                 {s.search.spark.length > 4 && (
                   <div className="flex items-center gap-2 text-xs text-muted"><Sparkline values={s.search.spark} width={140} height={24} estimate={s.search.demo} />
-                    {lang === "ru" ? "просмотры статьи в Википедии, 26 недель" : "Wikipedia article views, 26 weeks"}</div>
+                    {pick(lang, "просмотры статьи в Википедии, 26 недель", "Wikipedia article views, 26 weeks", "lượt xem bài viết trên Wikipedia, 26 tuần")}</div>
                 )}
                 {it.events.slice(0, 2).map((e) => (
                   <p key={e.id} className="flex items-start gap-2 text-sm">
                     <Trend value={e.impact * 100} size={14} /><span className="text-pretty">
-                      {e.url && !e.demo ? <a href={e.url} target="_blank" rel="noopener noreferrer" className="underline decoration-line underline-offset-2 hover:decoration-ink">{e.title[lang]}<ExternalLink size={11} className="ml-1 inline" aria-hidden /></a> : e.title[lang]}
+                      {e.url && !e.demo ? <a href={e.url} target="_blank" rel="noopener noreferrer" className="underline decoration-line underline-offset-2 hover:decoration-ink">{tr(e.title, lang)}<ExternalLink size={11} className="ml-1 inline" aria-hidden /></a> : tr(e.title, lang)}
                       {" "}<span className="text-xs text-muted">{fmt.date(e.date, lang)}{e.source && !e.demo ? ` · ${e.source}` : ""}</span></span>
                   </p>
                 ))}
               </div>
               <div className="flex flex-row items-center justify-between gap-2 lg:flex-col lg:items-end lg:justify-start">
-                <span className="text-xs text-muted">{t.outlook}, {t[`d${hz}` as "d7"]}</span>
-                <Trend value={o}><span className="font-display text-xl font-semibold">{fmt.pct(o, lang)}</span></Trend>
+                <span className="flex items-center gap-1.5 text-xs text-muted">{t.outlook}, {t[`d${hz}` as "d7"]}<Hint text={t.hint.outlook} align="end" /></span>
+                <Trend value={o}><span className="text-xl font-bold num">{fmt.pct(o, lang)}</span></Trend>
                 <span className="text-xs text-muted">{t.vsUsual}</span>
               </div>
             </article>
@@ -120,7 +127,7 @@ export function MarketsPanel({ m, risk, hz, sources = [] }: { m: M; risk?: Risk;
         })}
       </Card>
       {risk && risk.tone_drops.length > 0 && (
-        <p className="mt-3 text-sm text-warning">{risk.tone_drops.map((d) => `${d.name[lang]}: ${t.toneDrop}`).join("; ")}</p>
+        <p className="mt-3 text-sm text-warning">{risk.tone_drops.map((d) => `${tr(d.name, lang)}: ${t.toneDrop}`).join("; ")}</p>
       )}
       <p className="mt-3 text-xs text-muted">{t.modelNote(m.fit.n, Math.round(m.fit.prior_weight * 100))}</p>
     </Block>

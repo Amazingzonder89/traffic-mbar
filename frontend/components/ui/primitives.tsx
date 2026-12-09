@@ -1,5 +1,5 @@
 "use client";
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, Info, Minus, X } from "lucide-react";
+import { AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, Info, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { Direction } from "@/lib/types";
 
@@ -120,7 +120,7 @@ export function InfoTip({ content, label = "?" }: { content: React.ReactNode; la
 /* ── Trend glyph: direction is never colour-only ───────── */
 export function Trend({ value, direction, children, size = 16 }: { value?: number | null; direction?: Direction | null; children?: React.ReactNode; size?: number }) {
   const d: Direction = direction ?? (value == null ? "flat" : value > 3 ? "up" : value < -3 ? "down" : "flat");
-  const Icon = d === "up" ? ArrowUpRight : d === "down" ? ArrowDownRight : Minus;
+  const Icon = d === "up" ? ArrowUpRight : d === "down" ? ArrowDownRight : ArrowRight;
   return (
     <span className={cx("inline-flex items-center gap-1 num", d === "up" && "text-positive", d === "down" && "text-negative", d === "flat" && "text-muted")}>
       <Icon size={size} strokeWidth={2.25} aria-hidden />{children}

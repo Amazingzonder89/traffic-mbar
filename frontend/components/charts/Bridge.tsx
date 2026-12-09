@@ -1,5 +1,5 @@
 "use client";
-import { fmt } from "@/lib/i18n";
+import { fmt, pick } from "@/lib/i18n";
 import { COPY } from "@/lib/explain";
 import { usePrefs } from "@/lib/prefs";
 import type { Horizon } from "@/lib/types";
@@ -60,8 +60,8 @@ export function Bridge({ h }: { h: Horizon }) {
         {h.last_year != null && <Total label={c.bridgeLY[0].toUpperCase() + c.bridgeLY.slice(1)} v={h.last_year} tone="" dashed />}
       </ol>
       {h.yoy_pct != null && <p className="mt-5 border-t border-line pt-4 text-sm">
-        {lang === "ru" ? "Итог к тем же датам прошлого года" : "Net vs the same dates last year"}: <Trend value={h.yoy_pct}><b className="num">{fmt.pct(h.yoy_pct, lang, 1)}</b></Trend>
-        {h.vs_normal_pct != null && <span className="text-muted"> · {lang === "ru" ? "к обычному уровню" : "vs usual level"} <span className="num">{fmt.pct(h.vs_normal_pct, lang, 1)}</span></span>}
+        {pick(lang, "Итог к тем же датам прошлого года", "Net vs the same dates last year", "Tổng so với cùng các ngày năm trước")}: <Trend value={h.yoy_pct}><b className="num">{fmt.pct(h.yoy_pct, lang, 1)}</b></Trend>
+        {h.vs_normal_pct != null && <span className="text-muted"> · {pick(lang, "к обычному уровню", "vs usual level", "so với mức thường lệ")} <span className="num">{fmt.pct(h.vs_normal_pct, lang, 1)}</span></span>}
       </p>}
       <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted">
         <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-s1" aria-hidden />{c.bridgeResult}</span>

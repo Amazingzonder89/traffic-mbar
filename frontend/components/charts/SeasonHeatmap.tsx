@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { fmt } from "@/lib/i18n";
+import { fmt, pick } from "@/lib/i18n";
 import { usePrefs } from "@/lib/prefs";
 import type { Report } from "@/lib/types";
 import { cx } from "../ui/primitives";
@@ -47,13 +47,13 @@ export function SeasonHeatmap({ season }: { season: NonNullable<Report["seasonal
       <div className="mt-3 flex min-h-[2.5rem] flex-wrap items-center justify-between gap-3 text-xs text-muted" aria-live="polite">
         <span>
           {cell && hover ? (
-            <><span className="font-medium text-ink">{t.monthsFull[hover.m]} {hover.y}</span>: {fmt.int(cell.v, lang)} · {fmt.pct(cell.dev, lang)} {lang === "ru" ? "к норме месяца" : "vs month normal"}{cell.est && ` · ${t.estimate}`}</>
-          ) : <>{t.seasonNote} {lang === "ru" ? "Числа в ячейках — тыс. прибытий." : "Cell values in thousands."}{allEst && ` ${lang === "ru" ? "Все значения — оценка по провинции." : "All values are provincial estimates."}`}</>}
+            <><span className="font-medium text-ink">{t.monthsFull[hover.m]} {hover.y}</span>: {fmt.int(cell.v, lang)} · {fmt.pct(cell.dev, lang)} {pick(lang, "к норме месяца", "vs month normal", "so với mức thường lệ của tháng")}{cell.est && ` · ${t.estimate}`}</>
+          ) : <>{t.seasonNote} {pick(lang, "Числа в ячейках — тыс. прибытий.", "Cell values in thousands.", "Số trong ô tính bằng nghìn lượt khách.")}{allEst && ` ${pick(lang, "Все значения — оценка по провинции.", "All values are provincial estimates.", "Tất cả giá trị đều là ước tính theo tỉnh.")}`}</>}
         </span>
         <span className="inline-flex items-center gap-1" aria-hidden>
-          {lang === "ru" ? "меньше" : "less"}
+          {pick(lang, "меньше", "less", "ít hơn")}
           {steps.map((s) => <span key={s} className="h-3 w-4 rounded-sm" style={{ background: `rgb(var(--s1) / ${s})` }} />)}
-          {lang === "ru" ? "больше" : "more"}
+          {pick(lang, "больше", "more", "nhiều hơn")}
         </span>
       </div>
     </div>

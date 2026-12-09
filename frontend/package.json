@@ -11,6 +11,7 @@
     "build:static": "rm -rf public/data && mkdir -p public/data && cp data/*.json public/data/ && STATIC_EXPORT=1 next build"
   },
   "dependencies": {
+    "@fontsource-variable/commissioner": "^5.3.1",
     "@fontsource-variable/literata": "^5.1.0",
     "@fontsource/ibm-plex-sans": "^5.1.0",
     "lucide-react": "^0.460.0",

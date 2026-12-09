@@ -21,7 +21,12 @@ git checkout -q -- frontend/data 2>/dev/null || true
 git checkout -q --detach "$TARGET"
 echo "3/5  Backend"
 "$APP/venv/bin/pip" install -q -r backend/requirements.txt
-(cd backend && "$APP/venv/bin/python" -m app.cli migrate >/dev/null && "$APP/venv/bin/python" -m app.cli export "$APP/frontend/data" >/dev/null)
+(cd backend && "$APP/venv/bin/python" -m app.cli migrate >/dev/null)
+# rebuild the reports with the new code (no downloads, models are reused) so the site gets the new report format
+# right away instead of after the nightly run; waits for a running cron job rather than colliding with it
+(cd backend && flock -w 900 /tmp/traffic.lock nice -n 10 "$APP/venv/bin/python" -m app.cli forecast >/dev/null 2>&1) \
+  || echo "   отчёты не пересчитались сейчас — пересчитаются ночью в 03:40"
+(cd backend && "$APP/venv/bin/python" -m app.cli export "$APP/frontend/data" >/dev/null)
 pm2 restart traffic-api --update-env >/dev/null
 echo "4/5  Frontend (сборка ~3 мин)"
 cd frontend && npm ci --no-audit --no-fund --silent

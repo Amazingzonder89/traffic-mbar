@@ -1,5 +1,5 @@
 "use client";
-import { fmt } from "@/lib/i18n";
+import { fmt, pick } from "@/lib/i18n";
 import { usePrefs } from "@/lib/prefs";
 import type { Horizon } from "@/lib/types";
 
@@ -19,7 +19,7 @@ export function TideGauge({ h, height = 176 }: { h: Horizon; height?: number }) 
   const yP = pos(h.point), yLo = pos(h.lo80), yHi = pos(h.hi80);
   const yLY = h.last_year ? pos(h.last_year) : null;
   const ticks = [-40, -20, 0, 20, 40];
-  const label = `${lang === "ru" ? "Прогноз" : "Forecast"} ${fmt.pct(h.vs_normal_pct, lang)} ${t.vsNormal}`;
+  const label = `${pick(lang, "Прогноз", "Forecast", "Dự báo")} ${fmt.pct(h.vs_normal_pct, lang)} ${t.vsNormal}`;
   return (
     <svg width="64" height={height} viewBox={`0 0 64 ${height}`} role="img" aria-label={label} className="shrink-0 overflow-visible">
       <rect x="18" y="0" width="10" height={height} rx="5" fill="rgb(var(--sunken))" />
@@ -28,7 +28,7 @@ export function TideGauge({ h, height = 176 }: { h: Horizon; height?: number }) 
         return (
           <g key={p}>
             <line x1={p === 0 ? 10 : 14} x2="18" y1={y} y2={y} stroke="rgb(var(--muted))" strokeWidth={p === 0 ? 1.5 : 1} />
-            <text x="8" y={y + 3.5} textAnchor="end" fontSize="10" fill="rgb(var(--muted))" className="num">{p === 0 ? (lang === "ru" ? "норма" : "norm") : `${p > 0 ? "+" : "−"}${Math.abs(p)}`}</text>
+            <text x="8" y={y + 3.5} textAnchor="end" fontSize="10" fill="rgb(var(--muted))" className="num">{p === 0 ? pick(lang, "норма", "norm", "chuẩn") : `${p > 0 ? "+" : "−"}${Math.abs(p)}`}</text>
           </g>
         );
       })}
@@ -39,7 +39,7 @@ export function TideGauge({ h, height = 176 }: { h: Horizon; height?: number }) 
         <path d="M30 0 l9 -6 v12 z" fill="rgb(var(--lantern))" />
         <line x1="16" x2="30" y1="0" y2="0" stroke="rgb(var(--lantern))" strokeWidth="2.5" />
       </g>
-      {yLY != null && <text x="34" y={yLY + 3.5} fontSize="10" fill="rgb(var(--muted))" opacity={Math.abs(yLY - yP) < 12 ? 0 : 1}>{lang === "ru" ? "год назад" : "last yr"}</text>}
+      {yLY != null && <text x="34" y={yLY + 3.5} fontSize="10" fill="rgb(var(--muted))" opacity={Math.abs(yLY - yP) < 12 ? 0 : 1}>{pick(lang, "год назад", "last yr", "năm trước")}</text>}
     </svg>
   );
 }

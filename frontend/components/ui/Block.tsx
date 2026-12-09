@@ -2,6 +2,7 @@
 import { ChevronDown, ExternalLink, Lightbulb } from "lucide-react";
 import { useId, useState } from "react";
 import { COPY, EXPLAIN, type BlockId } from "@/lib/explain";
+import { tr } from "@/lib/i18n";
 import { usePrefs } from "@/lib/prefs";
 import type { SourceInfo } from "@/lib/types";
 import { Badge, Card, cx } from "./primitives";
@@ -77,7 +78,7 @@ export function SourceLinks({ sources, compact }: { sources: SourceInfo[]; compa
       {sources.map((s) => (
         <li key={s.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           {s.url ? <a href={s.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-accent-ink underline decoration-accent/30 underline-offset-2 hover:decoration-accent">
-            {s.name}<ExternalLink size={12} aria-hidden /></a> : <span>{s.name}</span>}
+            {tr(s.title, lang) || s.name}<ExternalLink size={12} aria-hidden /></a> : <span>{tr(s.title, lang) || s.name}</span>}
           {s.demo && <Badge tone="demo">{c.demoSrc}</Badge>}
           {s.error && <Badge tone="warning">{c.failed}</Badge>}
         </li>

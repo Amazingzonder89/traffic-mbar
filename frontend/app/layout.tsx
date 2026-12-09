@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   description: "Прогноз туристического потока по городам Вьетнама на 7, 30 и 90 дней для кафе, ресторанов и отелей.",
 };
 export const viewport: Viewport = {
-  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#ECE8DF" }, { media: "(prefers-color-scheme: dark)", color: "#0E1A1E" }],
+  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#F3F6F7" }, { media: "(prefers-color-scheme: dark)", color: "#0C1A21" }],
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

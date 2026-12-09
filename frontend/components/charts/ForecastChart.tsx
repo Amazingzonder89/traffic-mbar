@@ -1,6 +1,6 @@
 "use client";
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { fmt } from "@/lib/i18n";
+import { fmt, pick } from "@/lib/i18n";
 import { useReducedMotion } from "@/lib/motion";
 import { usePrefs } from "@/lib/prefs";
 import type { Horizon } from "@/lib/types";
@@ -68,16 +68,16 @@ function Tip({ active, payload, week }: { active?: boolean; payload?: { payload:
   const isFc = p.forecast != null;
   return (
     <div className="rounded border border-line bg-surface px-3 py-2 text-xs shadow-lift num">
-      <div className="mb-1 font-medium">{fmt.date(p.t, lang, { day: "numeric", month: "long", year: "numeric" })}{week && (lang === "ru" ? ", неделя" : ", week")}</div>
+      <div className="mb-1 font-medium">{fmt.date(p.t, lang, { day: "numeric", month: "long", year: "numeric" })}{week && pick(lang, ", неделя", ", week", ", tuần")}</div>
       {isFc ? (
         <>
           <Row label={t.forecast} v={fmt.int(p.forecast, lang)} swatch="dash" />
           <div className="text-muted">{t.band80}: {fmt.int(p.lo80, lang)}–{fmt.int(p.hi80, lang)}</div>
-          {p.partial && <div className="text-muted">{lang === "ru" ? "неполная неделя" : "partial week"}</div>}
+          {p.partial && <div className="text-muted">{pick(lang, "неполная неделя", "partial week", "tuần chưa trọn")}</div>}
         </>
       ) : <Row label={t.actual} v={fmt.int(p.actual, lang)} swatch="solid" />}
       {p.last_year != null && <Row label={t.lastYear} v={fmt.int(p.last_year, lang)} swatch="dot" />}
-      <div className="mt-1 text-muted">{t.source}: {isFc ? "Prophet" : lang === "ru" ? "статистика × авиатрафик" : "statistics × flights"}</div>
+      <div className="mt-1 text-muted">{t.source}: {isFc ? "Prophet" : pick(lang, "статистика × авиатрафик", "statistics × flights", "thống kê × chuyến bay")}</div>
     </div>
   );
 }

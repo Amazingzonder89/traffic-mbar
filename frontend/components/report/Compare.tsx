@@ -3,7 +3,7 @@ import { AlertTriangle, Plus, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { fmt } from "@/lib/i18n";
+import { fmt, pick, tr } from "@/lib/i18n";
 import { useReducedMotion } from "@/lib/motion";
 import { usePrefs } from "@/lib/prefs";
 import type { CityIndexRow, Report } from "@/lib/types";
@@ -98,7 +98,7 @@ export function Compare({ cities }: { cities: CityIndexRow[] }) {
       <p className="mt-4 flex items-start gap-2 text-sm text-warning"><AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden />{t.compareWarn}</p>
 
       <div className="mt-6">
-        <ChartFrame title={t.historyTitle} unit={mode === "index" ? t.indexNote : (lang === "ru" ? "прибытий в месяц" : "arrivals per month")} height={360}
+        <ChartFrame title={t.historyTitle} unit={mode === "index" ? t.indexNote : pick(lang, "прибытий в месяц", "arrivals per month", "lượt khách mỗi tháng")} height={360}
           loading={ready.length < sel.length && !Object.values(data).includes("error")}
           empty={sel.some((s) => data[s.iata] === "error") ? { title: t.errorTitle, body: t.errorBody } : null}
           actions={<SegmentedControl size="sm" label={t.metric} value={mode} onChange={setMode} options={[{ value: "index", label: t.indexed }, { value: "abs", label: t.absolute }]} />}>
@@ -120,7 +120,7 @@ export function Compare({ cities }: { cities: CityIndexRow[] }) {
                     for (const a of above) if (y - a < 14) y = a + 14;
                     placed[iata] = y;
                     return (
-                    <text key={iata} x={p.x + 8} y={y} fontSize={12} fontWeight={600} fill="rgb(var(--ink))">{cities.find((c) => c.iata === iata)?.name[lang]}</text>); }} />
+                    <text key={iata} x={p.x + 8} y={y} fontSize={12} fontWeight={600} fill="rgb(var(--ink))">{tr(cities.find((c) => c.iata === iata)?.name, lang)}</text>); }} />
               ))}
             </LineChart>
           </ResponsiveContainer>
@@ -134,7 +134,7 @@ export function Compare({ cities }: { cities: CityIndexRow[] }) {
             <thead>
               <tr className="text-left text-muted">
                 <th scope="col" className="py-2 pr-4 font-medium">{t.metric}</th>
-                {ready.map(({ iata, slot, r }) => <th key={iata} scope="col" className="py-2 pr-4 font-medium text-ink"><span className="inline-flex items-center gap-2"><span className={cx("h-2.5 w-2.5 rounded-pill", `bg-${slot}`)} aria-hidden />{r.city.name[lang]}</span></th>)}
+                {ready.map(({ iata, slot, r }) => <th key={iata} scope="col" className="py-2 pr-4 font-medium text-ink"><span className="inline-flex items-center gap-2"><span className={cx("h-2.5 w-2.5 rounded-pill", `bg-${slot}`)} aria-hidden />{tr(r.city.name, lang)}</span></th>)}
               </tr>
             </thead>
             <tbody className="[&_td]:py-2 [&_td]:pr-4 [&_th]:py-2 [&_th]:pr-4 [&_th]:text-left [&_th]:font-normal [&_th]:text-muted [&_tr]:border-t [&_tr]:border-line">

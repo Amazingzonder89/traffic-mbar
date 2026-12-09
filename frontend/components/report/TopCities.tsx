@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { fmt } from "@/lib/i18n";
+import { fmt, pick } from "@/lib/i18n";
 import { usePrefs } from "@/lib/prefs";
 import type { Report } from "@/lib/types";
 import { Badge, Card, Sparkline, Trend } from "../ui/primitives";
@@ -13,7 +13,7 @@ export function TopCities({ r }: { r: Report }) {
   return (
     <Card className="mt-6 p-4 sm:p-6">
       <h2 className="mb-1 text-lg font-semibold">{t.topCities}</h2>
-      <p className="mb-4 text-sm text-muted">{lang === "ru" ? "Все прибытия (международные и внутренние)." : "All arrivals (international and domestic)."}</p>
+      <p className="mb-4 text-sm text-muted">{pick(lang, "Все прибытия (международные и внутренние).", "All arrivals (international and domestic).", "Toàn bộ lượt khách (quốc tế và nội địa).")}</p>
       <ol className="flex flex-col">
         {list.map((c, i) => (
           <li key={c.iata} className="border-t border-line first:border-t-0">
