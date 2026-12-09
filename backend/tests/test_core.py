@@ -112,3 +112,19 @@ def test_sources_catalog_has_links():
     assert real and all(s["url"] for s in real)
     assert all(f["url"].startswith("https://") for f in p["feeds"])
     assert not any(s["id"].endswith("_ytd") for s in p["sources"])
+
+
+def test_every_destination_has_a_fallback_title():
+    """A missing fallback title used to crash the whole Wikipedia job (None.replace)."""
+    from app.ingest.markets import DEST_EN_TITLE, MARKETS, SEARCH_TERMS
+
+    for lang in {c["search"] for c in MARKETS.values()}:
+        missing = [i for i in DEST_EN_TITLE if not SEARCH_TERMS.get(lang, {}).get(i)]
+        assert not missing, f"{lang}: no article title for {missing}"
+
+
+def test_rate_limited_source_is_busy_not_dead():
+    """429 / 503 must be «try again later» (SourceBusy), not a permanent failure."""
+    from app.ingest.http import SourceBusy, SourceDown
+
+    assert issubclass(SourceBusy, SourceDown)

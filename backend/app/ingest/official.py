@@ -20,6 +20,7 @@ import logging
 import re
 from dataclasses import dataclass
 from datetime import date, datetime
+from urllib.parse import quote
 
 from sqlalchemy import select
 
@@ -29,7 +30,10 @@ from . import http
 
 log = logging.getLogger(__name__)
 NSO_WP = "https://www.nso.gov.vn/wp-json/wp/v2/posts"
-PXWEB = "https://pxweb.nso.gov.vn/pxweb/api/v1/en/E%2010.%20Tourist/E%2010.%20Tourist__Px_E_10"
+PXWEB_ROOT = "https://pxweb.nso.gov.vn/pxweb/api/v1/en"
+# Known folder path as of 2025. NSO moves tables around, so this is only the first guess:
+# _pxweb_table() falls back to walking the PX-Web tree and finding the table by its id.
+PXWEB = f"{PXWEB_ROOT}/E%2010.%20Tourist/E%2010.%20Tourist__Px_E_10"
 
 MONTH_WORDS = {"một": 1, "hai": 2, "ba": 3, "tư": 4, "bốn": 4, "năm": 5, "sáu": 6, "bảy": 7, "tám": 8, "chín": 9,
                "mười": 10, "mười một": 11, "mười hai": 12}
@@ -278,16 +282,61 @@ def collect_nso(since: date = date(2019, 1, 1), max_pages: int = 40) -> dict:
     return out
 
 
+def _pxweb_table(table: str = "E10.05") -> tuple[str, dict]:
+    """Find a PX-Web table and return (url, metadata).
+
+    The configured folder is tried first. If NSO has moved the table, the PX-Web tree is walked
+    from the database list down (folders are type «l», tables type «t») until a table whose id
+    starts with `table` turns up. Every request is cached for a month, so this costs nothing
+    on the runs that follow. No hard-coded alternative paths: we look, we do not guess.
+    """
+    url = f"{PXWEB}/{table}.px"
+    try:
+        return url, http.get(url, ttl=30 * 86400)
+    except Exception as e:  # noqa: BLE001
+        log.warning("pxweb: %s not at the known path (%s), searching the tree", table, e)
+
+    seen, queue, budget = set(), [PXWEB_ROOT], 40
+    while queue and budget > 0:
+        node = queue.pop(0)
+        if node in seen:
+            continue
+        seen.add(node)
+        budget -= 1
+        try:
+            items = http.get(f"{node}/", ttl=30 * 86400)
+        except Exception:  # noqa: BLE001
+            continue
+        if not isinstance(items, list):
+            continue
+        for it in items:
+            ident = str(it.get("id") or it.get("dbid") or "")
+            if not ident:
+                continue
+            child = f"{node}/{quote(ident, safe='')}"
+            if it.get("type") == "t" or ident.lower().endswith(".px"):
+                if ident.upper().startswith(table.upper()):
+                    try:
+                        meta = http.get(child, ttl=30 * 86400)
+                    except Exception:  # noqa: BLE001
+                        continue
+                    log.warning("pxweb: %s found at %s", table, child)
+                    return child, meta
+            else:
+                queue.append(child)
+    raise http.SourceDown(f"таблица {table} не найдена — NSO перенёс или убрал её")
+
+
 def collect_pxweb_annual() -> int:
     """Annual arrivals by nationality (E10.05) via the standard PX-Web API: GET metadata, POST a query for all values."""
     import httpx
     n = 0
     with SessionLocal() as db:
         try:
-            meta = http.get(f"{PXWEB}/E10.05.px", ttl=30 * 86400)
+            table_url, meta = _pxweb_table("E10.05")
             query = {"query": [{"code": v["code"], "selection": {"filter": "all", "values": ["*"]}} for v in meta["variables"]],
                      "response": {"format": "json"}}
-            r = httpx.post(f"{PXWEB}/E10.05.px", json=query, headers={"User-Agent": http.UA}, timeout=60)
+            r = httpx.post(table_url, json=query, headers={"User-Agent": http.UA}, timeout=60)
             r.raise_for_status()
             data = r.json()
             nat_var = next(v for v in meta["variables"] if "national" in v["text"].lower() or "country" in v["text"].lower())

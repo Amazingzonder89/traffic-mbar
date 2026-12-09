@@ -21,7 +21,7 @@ FEEDS = {
     "tuoitre": "https://tuoitre.vn/rss/du-lich.rss",
     "vietnamplus": "https://www.vietnamplus.vn/rss/du-lich-301.rss",
     # source markets (verify URLs on the server; dead feeds are skipped and logged)
-    "ator": "https://www.atorus.ru/rss.xml",  # Russian outbound tourism (АТОР)
+    # "ator": "https://www.atorus.ru/rss.xml",  # АТОР: this URL returns 404 — off until a working feed is verified
     "yonhap_en": "https://en.yna.co.kr/RSS/news.xml",  # Korea: policy, airlines, consumer sentiment
 }
 

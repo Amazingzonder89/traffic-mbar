@@ -29,7 +29,7 @@ UA = "traffic.mbar.vn/1.1 (+https://traffic.mbar.vn/about; data@mbar.vn)"
 CACHE_DIR = Path("raw/http_cache")
 MIN_INTERVAL = {  # seconds between requests to the same host
     "api.met.no": 1.0, "power.larc.nasa.gov": 2.0, "wikimedia.org": 0.2, "en.wikipedia.org": 0.5,
-    "api.gdeltproject.org": 5.0, "www.cbr.ru": 1.0, "default": 1.0,
+    "api.gdeltproject.org": 10.0, "www.cbr.ru": 1.0, "default": 1.0,
 }
 _last: dict[str, float] = {}
 _lock = threading.Lock()
@@ -37,6 +37,11 @@ _lock = threading.Lock()
 
 class SourceDown(Exception):
     pass
+
+
+class SourceBusy(SourceDown):
+    """The source is alive but rate-limiting us (429) or momentarily unavailable (503).
+    Retrying later works; retrying now does not. Callers may treat it as «try again next run»."""
 
 
 def _wait(host: str):
@@ -102,17 +107,20 @@ def get(url: str, params: dict | None = None, ttl: int = 3600, retries: int = 4,
                 return _decode(r.content, as_text, encoding)
             if r.status_code in (400, 401, 403, 404):
                 raise SourceDown(f"{host}: HTTP {r.status_code}")  # retrying will not help
-            err = SourceDown(f"{host}: HTTP {r.status_code}")
+            busy = r.status_code in (429, 503)
+            err = (SourceBusy if busy else SourceDown)(f"{host}: HTTP {r.status_code}")
             ra = r.headers.get("retry-after")
             if ra and ra.isdigit():
                 delay = max(delay, min(int(ra), 300))
+            elif busy:
+                delay = max(delay, 15.0)  # no Retry-After: back off properly instead of hammering
         if attempt < retries:
             time.sleep(delay + random.uniform(0, delay / 2))
             delay = min(delay * 2, 120)
     if body_p.exists():  # stale but usable: better than nothing, UI shows the age
         log.warning("%s unreachable (%s), serving stale cache", host, err)
         return _decode(body_p.read_bytes(), as_text, encoding)
-    raise SourceDown(str(err))
+    raise err if isinstance(err, SourceDown) else SourceDown(str(err))
 
 
 def _decode(b: bytes, as_text: bool, encoding: str | None):

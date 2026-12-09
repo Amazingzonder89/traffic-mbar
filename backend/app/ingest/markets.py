@@ -33,10 +33,14 @@ DEST_EN_TITLE = {"CXR": "Nha Trang", "PQC": "Phú Quốc", "DAD": "Da Nang", "SG
                  "HUI": "Huế", "DLI": "Da Lat", "HPH": "Haiphong", "VDO": "Hạ Long", "UIH": "Quy Nhon", "VN": "Vietnam"}
 # Fallback titles if langlinks are unreachable (display + first run)
 SEARCH_TERMS = {
-    "ru": {"CXR": "Нячанг", "PQC": "Фукуок", "DAD": "Дананг", "SGN": "Хошимин", "HAN": "Ханой", "VN": "Вьетнам"},
-    "ko": {"CXR": "나짱", "PQC": "푸꾸옥섬", "DAD": "다낭", "SGN": "호찌민시", "HAN": "하노이", "VN": "베트남"},
-    "zh": {"CXR": "芽莊市", "PQC": "富國島", "DAD": "峴港市", "SGN": "胡志明市", "HAN": "河內市", "VN": "越南"},
-    "ja": {"CXR": "ニャチャン", "PQC": "フーコック島", "DAD": "ダナン", "SGN": "ホーチミン市", "HAN": "ハノイ", "VN": "ベトナム"},
+    "ru": {"CXR": "Нячанг", "PQC": "Фукуок", "DAD": "Дананг", "SGN": "Хошимин", "HAN": "Ханой", "VN": "Вьетнам",
+           "HUI": "Хюэ", "DLI": "Далат", "HPH": "Хайфон", "VDO": "Халонг", "UIH": "Куиньон"},
+    "ko": {"CXR": "나짱", "PQC": "푸꾸옥섬", "DAD": "다낭", "SGN": "호찌민시", "HAN": "하노이", "VN": "베트남",
+           "HUI": "후에", "DLI": "달랏", "HPH": "하이퐁", "VDO": "하롱시", "UIH": "꾸이년"},
+    "zh": {"CXR": "芽莊市", "PQC": "富國島", "DAD": "峴港市", "SGN": "胡志明市", "HAN": "河內市", "VN": "越南",
+           "HUI": "順化市", "DLI": "大叻市", "HPH": "海防市", "VDO": "下龍市", "UIH": "歸仁市"},
+    "ja": {"CXR": "ニャチャン", "PQC": "フーコック島", "DAD": "ダナン", "SGN": "ホーチミン市", "HAN": "ハノイ", "VN": "ベトナム",
+           "HUI": "フエ", "DLI": "ダラット", "HPH": "ハイフォン", "VDO": "ハロン", "UIH": "クイニョン"},
 }
 # Airport pages on English Wikipedia: «Airlines and destinations» → routes per origin country
 AIRPORT_WIKI = {"CXR": "Cam Ranh International Airport", "PQC": "Phu Quoc International Airport",

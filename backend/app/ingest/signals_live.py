@@ -192,8 +192,9 @@ def fetch_fx(days: int = 7) -> int:
 _TITLES: dict[tuple[str, str], str] = {}
 
 
-def wiki_title(lang: str, iata: str) -> str:
-    """Exact article title in `lang` via English langlinks (cached for a month), fallback to SEARCH_TERMS."""
+def wiki_title(lang: str, iata: str) -> str | None:
+    """Exact article title in `lang` via English langlinks (cached for a month), fallback to SEARCH_TERMS.
+    Returns None when neither source knows a title — the caller then skips that destination."""
     k = (lang, iata)
     if k in _TITLES:
         return _TITLES[k]
@@ -206,7 +207,8 @@ def wiki_title(lang: str, iata: str) -> str:
             title = ll[0]["title"]
     except Exception:  # noqa: BLE001
         pass
-    _TITLES[k] = title
+    if title:  # never cache a miss: a transient langlinks failure must not stick for the whole process
+        _TITLES[k] = title
     return title
 
 
@@ -219,7 +221,8 @@ def fetch_interest(days: int = 800) -> int:
     One request per (language, article) — shared editions (ru: RU+KZ, zh: CN+TW) are fetched once.
     First run backfills ~2 years (needed for «vs last year»); later runs ask only for the missing days."""
     def job(db):
-        n = 0
+        n = got = 0
+        misses: list[str] = []
         end = date.today() - timedelta(days=1)
         by_lang: dict[str, list[str]] = {}
         for m, cfg in MARKETS.items():
@@ -233,11 +236,25 @@ def fetch_interest(days: int = 800) -> int:
                 if start > end:
                     continue
                 title = wiki_title(lang, iata)
+                if not title:  # no article title for this language — skip, do not break the batch
+                    log.warning("wikipedia: no %s title for %s, skipped", lang, iata)
+                    misses.append(f"{lang}:{iata}")
+                    continue
                 url = (f"https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/{lang}.wikipedia.org/"
                        f"all-access/user/{quote(title.replace(' ', '_'), safe='')}/daily/{start:%Y%m%d}00/{end:%Y%m%d}00")
-                rows = parse_pageviews(http.get(url, ttl=6 * 3600))
+                try:
+                    rows = parse_pageviews(http.get(url, ttl=6 * 3600))
+                except Exception as e:  # noqa: BLE001  one missing article must not cost us the other ten
+                    log.warning("wikipedia: %s (%s/%s) failed: %s", title, lang, iata, e)
+                    misses.append(f"{lang}:{iata}")
+                    continue
+                got += 1
                 for k in keys:
                     n += upsert(db, k, rows, "wikipedia")
+        if misses and not got:  # we tried and every single one failed — that is a real failure
+            raise RuntimeError("ни одна статья не прочитана: " + ", ".join(misses[:12]))
+        if misses:
+            log.warning("wikipedia: %d of %d articles missing (%s)", len(misses), len(misses) + got, ", ".join(misses[:12]))
         return n
     return _run("wikipedia", job)
 
@@ -288,13 +305,27 @@ def parse_gdelt_timeline(payload: dict) -> list[tuple[date, float]]:
 
 def fetch_gdelt(days: int = 90) -> int:
     def job(db):
-        n = 0
+        n = got = 0
+        busy: list[str] = []
         for m, fips in GDELT_SOURCE.items():
             q = f'(vietnam OR "nha trang" OR "phu quoc" OR "da nang") sourcecountry:{fips}'
-            r = http.get("https://api.gdeltproject.org/api/v2/doc/doc",
-                         {"query": q, "mode": "TimelineTone", "format": "json", "timespan": f"{days}d", "timelinesmooth": 7},
-                         ttl=12 * 3600, timeout=60)
+            try:
+                r = http.get("https://api.gdeltproject.org/api/v2/doc/doc",
+                             {"query": q, "mode": "TimelineTone", "format": "json", "timespan": f"{days}d", "timelinesmooth": 7},
+                             ttl=12 * 3600, timeout=60, retries=6)
+            except http.SourceBusy as e:  # GDELT rate-limits hard; the next run picks it up
+                log.warning("gdelt %s throttled: %s", m, e)
+                busy.append(m)
+                continue
+            except Exception as e:  # noqa: BLE001
+                log.warning("gdelt %s failed: %s", m, e)
+                busy.append(m)
+                continue
+            got += 1
             n += upsert(db, f"news:{m}:tone", parse_gdelt_timeline(r), "gdelt")
+        if not got:
+            raise RuntimeError("источник ограничивает частоту запросов, данные подтянутся при следующем запуске "
+                               f"({', '.join(busy)})")
         return n
     return _run("gdelt", job)
 
