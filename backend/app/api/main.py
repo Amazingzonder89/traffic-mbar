@@ -81,17 +81,17 @@ def _cache(resp: Response, ttl: int):
 
 
 def _slice(p: dict, horizon: str, lang: str) -> dict:
-    """horizon=all|7|30|90, lang=all|ru|en — the UI asks for 'all' to switch without refetching."""
+    """horizon=all|7|30|90, lang=all|ru|en|vi — the UI asks for 'all' to switch without refetching."""
     p = dict(p)
     if horizon != "all" and "horizons" in p:
         if horizon not in p["horizons"]:
             raise HTTPException(400, "horizon must be 7, 30 or 90")
         p["horizons"] = {horizon: p["horizons"][horizon]}
-    if lang in ("ru", "en"):
+    if lang in ("ru", "en", "vi"):
         def pick(o):
             if isinstance(o, dict):
                 if set(o.keys()) >= {"ru", "en"} and all(isinstance(v, (str, list)) for v in o.values()):
-                    return o[lang]
+                    return o.get(lang) or o["en"]
                 return {k: pick(v) for k, v in o.items()}
             if isinstance(o, list):
                 return [pick(v) for v in o]
@@ -115,6 +115,21 @@ def cities(resp: Response, _=Depends(guard)):
 def report_country(resp: Response, horizon: str = Query("all"), lang: str = Query("all"), _=Depends(guard)):
     _cache(resp, settings.report_ttl_s)
     return _slice(_load("VN"), horizon, lang)
+
+
+@app.get("/v1/market/{code}")
+def report_market(code: str, resp: Response, lang: str = Query("all"), _=Depends(guard)):
+    """One source market (RU, KR, CN, KZ, JP, TW): weather, interest, FX, media tone, holidays, news, cities."""
+    _cache(resp, settings.report_ttl_s)
+    return _slice(_load(f"M-{code.upper()[:2]}"), "all", lang)
+
+
+@app.get("/v1/events/{scope}")
+def events(scope: str, resp: Response, lang: str = Query("all"), _=Depends(guard)):
+    """Events in the city (or VN) for the next 120 days: dates, significance, expected inflow."""
+    _cache(resp, settings.report_ttl_s)
+    p = _load(scope.upper())
+    return _slice({"scope": p["scope"], "happenings": p.get("happenings")}, "all", lang)
 
 
 @app.get("/v1/report/{city_iata}")
@@ -152,7 +167,8 @@ def compare(resp: Response, cities: str = Query(..., description="HAN,SGN,DAD"),
                                  for h, v in (p.get("horizons") or {}).items()},
                     "flights": (p.get("flights") or {}).get("totals")})
     return _slice({"cities": out, "note": {"ru": "Методики подсчёта по городам различаются — сравнивайте динамику (индекс), а не абсолютные значения.",
-                                            "en": "Counting methods differ between cities — compare dynamics (index), not absolute values."}},
+                                            "en": "Counting methods differ between cities — compare dynamics (index), not absolute values.",
+                                            "vi": "Mỗi thành phố có cách tính khác nhau — hãy so sánh xu hướng (chỉ số), không so sánh giá trị tuyệt đối."}},
                   "all", lang)
 
 

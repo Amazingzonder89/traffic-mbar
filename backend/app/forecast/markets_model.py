@@ -33,7 +33,7 @@ import numpy as np
 import pandas as pd
 from sqlalchemy import select
 
-from ..ingest.markets import MARKETS, ORIGIN_HOLIDAYS, SEARCH_TERMS
+from ..ingest.markets import MARKETS, ORIGIN_HOLIDAYS, SEARCH_TERMS, place_name
 from ..models import CityMarketShare, MarketArrival, NewsEvent, Signal
 
 FEATURES = ["search", "temp", "fx", "tone", "holiday"]
@@ -250,8 +250,8 @@ def outlook(db, st: SignalStore, fit: Fit, mix: dict[str, float], mix_src: str, 
             w = math.exp(-age / max(e.half_life_days, 1))
             ev_eff += EVENT_SCALE * e.impact_score * w
             o.events.append({"id": e.id, "date": e.published_at.strftime("%Y-%m-%d"), "type": e.event_type, "impact": e.impact_score,
-                             "weight": round(w, 2), "title": {"ru": e.title_ru, "en": e.title_en},
-                             "summary": {"ru": e.summary_ru, "en": e.summary_en}, "demo": e.source_id.startswith("demo"),
+                             "weight": round(w, 2), "title": {"ru": e.title_ru, "en": e.title_en, "vi": e.title_en},
+                             "summary": {"ru": e.summary_ru, "en": e.summary_en, "vi": e.summary_en}, "demo": e.source_id.startswith("demo"),
                              "url": e.source_url, "source": e.source_name})
         for h in (7, 30, 90):
             z = z30 if h == 30 else {**z30, "holiday": _holiday_frac(m, today, h) - _holiday_frac(m, today - timedelta(days=364), h)}
@@ -269,7 +269,7 @@ def outlook(db, st: SignalStore, fit: Fit, mix: dict[str, float], mix_src: str, 
                        "term": SEARCH_TERMS.get(MARKETS[m]["search"] or "", {}).get(iata or "VN") if MARKETS[m]["search"] else None,
                        "engine": MARKETS[m]["search"], "spark": [float(x) for x in (s.resample("W").sum().iloc[-27:-1] if len(s) else s).values],
                        "demo": st.demo.get(f"search:{m}:{iata}", st.demo.get(f"search:{m}:VN", False))},
-            "temp": {"anom_c": z30.get("temp_now"), "vs_ly_c": z30["temp"], "places": [p[0] for p in MARKETS[m]["wx"]], "demo": st.demo.get(f"wx:{m}:temp_anom", False)},
+            "temp": {"anom_c": z30.get("temp_now"), "vs_ly_c": z30["temp"], "places": [place_name(p[0]) for p in MARKETS[m]["wx"]], "demo": st.demo.get(f"wx:{m}:temp_anom", False)},
             "fx": {"yoy_pct": None if z30.get("fx_level") is None else (math.exp(z30["fx_level"]) - 1) * 100, "ccy": MARKETS[m]["ccy"],
                    "demo": st.demo.get(f"fx:{m}", False)},
             "tone": {"delta": z30.get("tone_level"), "demo": st.demo.get(f"news:{m}:tone", False)},

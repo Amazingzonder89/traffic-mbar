@@ -18,10 +18,12 @@ from .config import get_settings
 from .db import SessionLocal
 from .forecast import model as fm
 from .forecast.series import build_daily, daily_flights, flights_by_country, holidays_df, monthly_stats
-from .ingest.reference import COUNTRY_NAMES
+from .i18n import LANGS, L, same
+from .ingest.reference import COUNTRY_NAMES, HOLIDAY_VI, country_name
 from .models import City, Forecast, Holiday, NewsEvent, ReportCache, Source
 from .nlg import templates as T
 from . import report_signals
+from .events import engine as events
 from . import catalog
 from .models import MarketArrival
 from .ingest.markets import MARKETS
@@ -179,16 +181,42 @@ def _news(db, city_id: int | None, limit=8):
     q = select(NewsEvent).order_by(NewsEvent.published_at.desc()).limit(limit)
     q = q.where((NewsEvent.city_id == city_id) | (NewsEvent.city_id.is_(None))) if city_id else q
     return [{"id": n.id, "date": n.published_at.strftime("%Y-%m-%d"), "type": n.event_type, "impact": n.impact_score,
-             "title": {"ru": n.title_ru, "en": n.title_en}, "summary": {"ru": n.summary_ru, "en": n.summary_en},
-             "url": n.source_url, "source": n.source_name, "demo": n.source_id.startswith("demo_")}
+             "title": {"ru": n.title_ru, "en": n.title_en, "vi": n.title_en}, "summary": {"ru": n.summary_ru, "en": n.summary_en, "vi": n.summary_en},
+             "url": n.source_url, "source": n.source_name, "demo": n.source_id.startswith("demo_"),
+             "market": n.market, "city_id": n.city_id}
             for n in db.scalars(q).all()]
+
+
+def _festival_news(db, city_id: int | None, today: date) -> list[dict]:
+    """Festival news of the last 60 days for the events block (the article text may carry the event date)."""
+    q = (select(NewsEvent).where(NewsEvent.event_type == "festival", NewsEvent.published_at >= today - timedelta(days=60))
+         .order_by(NewsEvent.published_at.desc()).limit(40))
+    if city_id:
+        q = q.where(NewsEvent.city_id == city_id)
+    return [{"id": n.id, "date": n.published_at.strftime("%Y-%m-%d"), "type": n.event_type, "impact": n.impact_score,
+             "title": {"ru": n.title_ru, "en": n.title_en, "vi": n.title_en}, "summary": {"ru": n.summary_ru, "en": n.summary_en, "vi": n.summary_en},
+             "url": n.source_url, "source": n.source_name, "demo": n.source_id.startswith("demo_")} for n in db.scalars(q).all()]
+
+
+def _attach_events(db, payload: dict, scope: str, city_id: int | None, today: date) -> None:
+    """Events and expected inflow (+ one «что делать» line for the biggest event of each horizon)."""
+    block = events.city_events(scope, today, payload, (payload.get("markets") or {}).get("items"), _festival_news(db, city_id, today))
+    payload["happenings"] = block
+    if payload.get("kpis") is not None:
+        payload["kpis"]["events_ahead_30"] = block["by_horizon"]["30"]["high"]
+    for h, hz in (payload.get("horizons") or {}).items():
+        ev = events.big_event(block, h)
+        if ev:
+            for l in LANGS:
+                recs = hz["recommendations"][l]
+                hz["recommendations"][l] = (recs[:1] + [T.event_tip(ev, l)] + recs[1:])[:4]
 
 
 def _forecast_block(db, scope: str, name: dict, hist: pd.Series, hol: pd.DataFrame, today: date,
                     top_origin=None, bad_weather=False, run_backtest=True) -> tuple[dict, list[Forecast]]:
     df = pd.DataFrame({"ds": hist.index, "y": hist.values})
     m, meta, refit = _model_for(db, scope, df, hol, today, run_backtest)
-    names = {h.key: (h.name_ru, h.name_en) for h in db.scalars(select(Holiday)).all()}
+    names = {h.key: (h.name_ru, h.name_en, HOLIDAY_VI.get(h.key, h.name_en)) for h in db.scalars(select(Holiday)).all()}
     res = fm.predict_horizons(m, df["ds"].max(), names)
     mape = {h: meta["blend"].get(str(h), float("nan")) for h in fm.HORIZONS} if meta else {h: float("nan") for h in fm.HORIZONS}
     weights = {h: meta["weights"].get(str(h), 1.0) for h in fm.HORIZONS} if meta else {h: 1.0 for h in fm.HORIZONS}
@@ -206,22 +234,23 @@ def _forecast_block(db, scope: str, name: dict, hist: pd.Series, hol: pd.DataFra
         low = bool(mape[h] == mape[h] and mape[h] > fm.MAPE_WARN)
         wk = r.daily.assign(wd=r.daily["ds"].dt.weekday).groupby("wd")["yhat"].mean()
         pw = int(wk.idxmax()) if len(wk) else None
-        peak = {"ru": WEEKDAYS[pw][0], "en": WEEKDAYS[pw][1]} if pw is not None and h >= 7 else None
+        peak = pw if pw is not None and h >= 7 else None
         drivers = [{**d, "pct": _r(d["pct"], 1)} for d in r.drivers]
         out[str(h)] = {
             "start": r.start.isoformat(), "end": (r.start + timedelta(days=h - 1)).isoformat(),
             "point": _r(r.point), "lo80": _r(r.lo80), "hi80": _r(r.hi80), "lo95": _r(r.lo95), "hi95": _r(r.hi95),
             "halfwidth_pct": _r((r.hi80 - r.lo80) / 2 / max(r.point, 1) * 100, 1),
             "last_year": _r(ly), "normal": _r(normal), "yoy_pct": _r(yoy, 1), "vs_normal_pct": _r(vsn, 1),
-            "direction": direction, "verdict": {l: T.verdict(direction, l) for l in ("ru", "en")},
+            "direction": direction, "verdict": {l: T.verdict(direction, l) for l in LANGS},
             "drivers": drivers,
             "reliability": {"mape": _r(mape[h], 1), "low": low, "threshold": fm.MAPE_WARN, "calibrated": r.calibrated,
                             "ensemble": {"prophet": _r(weights[h], 2), "snaive": _r(1 - weights[h], 2)},
                             "live_mape": ledger.get(h, {}).get("mape"), "live_n": ledger.get(h, {}).get("n", 0),
                             "model_refit": refit},
-            "summary": {l: T.summary(name, h, r.point, yoy, vsn, drivers, low, l) for l in ("ru", "en")},
+            "summary": {l: T.summary(name, h, r.point, yoy, vsn, drivers, low, l) for l in LANGS},
             "recommendations": {l: T.recommendations(direction, yoy, drivers, top_origin, bad_weather, peak, l)
-                                for l in ("ru", "en")},
+                                for l in LANGS},
+            "peak_weekday": peak,
             "text_kind": "template",
             "chart": _chart(hist, r, h),
         }
@@ -347,7 +376,7 @@ def build_city(db, city: City, today: date, run_backtest=True, st=None, fit=None
         by = flights_by_country(db, city.iata, today - timedelta(days=30))
         total30 = by.sum()
         intl = by.drop("VN", errors="ignore")
-        countries = [{"code": cc, "name": {"ru": COUNTRY_NAMES.get(cc, (cc, cc))[0], "en": COUNTRY_NAMES.get(cc, (cc, cc))[1]},
+        countries = [{"code": cc, "name": country_name(cc),
                       "flights": _r(n), "share": _r(n / total30 * 100, 1)} for cc, n in by.head(9).items()]
         flights = {
             "daily": [{"t": d.strftime("%Y-%m-%d"), "flights": _r(v)} for d, v in fl[fl.index > y - pd.Timedelta(days=90)].items()],
@@ -357,7 +386,7 @@ def build_city(db, city: City, today: date, run_backtest=True, st=None, fit=None
             "updated_to": y.strftime("%Y-%m-%d"),
         }
         top = intl.idxmax() if len(intl) else None
-        top_origin = (COUNTRY_NAMES[top][0], COUNTRY_NAMES[top][1], intl.max() / max(intl.sum(), 1) * 100) if top in COUNTRY_NAMES else None
+        top_origin = {"name": country_name(top), "share": float(intl.max() / max(intl.sum(), 1) * 100)} if top in COUNTRY_NAMES else None
     else:
         top_origin = None
     payload["flights"] = flights
@@ -374,9 +403,11 @@ def build_city(db, city: City, today: date, run_backtest=True, st=None, fit=None
         "last_30d": _r(last30),
     }
     if city.tier != "full" or not len(fl):
+        _attach_events(db, payload, city.iata, city.id, today)
         payload["state"] = "partial"
-        payload["partial_reason"] = {"ru": "Для города пока нет авиаданных — показываем только статистику (оценка по провинции). Прогноз появится после подключения аэропорта.",
-                                     "en": "No flight data for this city yet — statistics only (provincial estimate). The forecast appears once the airport is connected."}
+        payload["partial_reason"] = L("Для города пока нет авиаданных — показываем только статистику (оценка по провинции). Прогноз появится после подключения аэропорта.",
+                                      "No flight data for this city yet — statistics only (provincial estimate). The forecast appears once the airport is connected.",
+                                      "Thành phố này chưa có dữ liệu chuyến bay — hiện chỉ có số liệu thống kê (ước tính theo tỉnh). Dự báo sẽ có khi sân bay được kết nối.")
         return payload
     bad_weather = any(n["type"] == "weather" and n["impact"] < 0 for n in recent_news)
     hol = holidays_df(db, city.id)
@@ -391,6 +422,7 @@ def build_city(db, city: City, today: date, run_backtest=True, st=None, fit=None
             f_row.point_forecast, f_row.lower_80, f_row.upper_80 = hz["point"], hz["lo80"], hz["hi80"]
             f_row.lower_95, f_row.upper_95 = hz["lo95"], hz["hi95"]
             f_row.drivers_json = {"drivers": hz["drivers"], "signals": hz.get("signal_drivers", [])}
+    _attach_events(db, payload, city.iata, city.id, today)
     payload["state"] = "ok"
     payload["_forecast_rows"] = rows
     return payload
@@ -410,7 +442,7 @@ def _market_years(db) -> list[dict]:
     for code, g in df.groupby("m"):
         cfg = MARKETS.get(code, {})
         yrs = g.groupby("y").agg(v=("v", "sum"), n=("v", "size"), real=("prio", "sum"))
-        out.append({"code": code, "name": {"ru": cfg.get("ru", code), "en": cfg.get("en", code)},
+        out.append({"code": code, "name": country_name(code),
                     "years": [{"year": int(y), "total": _r(r.v), "months": int(r.n), "demo": bool(r.real == 0)} for y, r in yrs.iterrows()]})
     out.sort(key=lambda x: -(x["years"][-1]["total"] if x["years"] else 0))
     return out
@@ -451,6 +483,7 @@ def build_country(db, today: date, city_payloads: dict[str, dict], run_backtest=
     }
     if st is not None and fit is not None:
         report_signals.apply(payload, db, st, fit, today, None, None, None, 1.0, beach=False)
+    _attach_events(db, payload, "VN", None, today)
     payload["_forecast_rows"] = rows
     return payload
 
@@ -496,6 +529,16 @@ def rebuild_all(today: date | None = None, run_backtest: bool = True) -> dict[st
                "country": {"forecast_30d": vn["horizons"]["30"]["point"], "yoy_pct": vn["horizons"]["30"]["yoy_pct"],
                            "direction": vn["horizons"]["30"]["direction"]},
                "data_mode": vn["data_mode"]}
+        payloads["VN"] = vn
+        from . import report_markets
+        mkts = {}
+        for code in MARKETS:
+            log.info("building market %s", code)
+            mp = report_markets.build_market(db, code, today, payloads, st)
+            _save(db, mp["scope"], mp, [])
+            mkts[code] = mp
+            payloads[mp["scope"]] = mp
+        idx["markets"] = report_markets.market_index(mkts)
         _save(db, "INDEX", idx, [])
-        payloads["VN"], payloads["INDEX"] = vn, idx
+        payloads["INDEX"] = idx
     return payloads

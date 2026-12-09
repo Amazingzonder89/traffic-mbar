@@ -68,7 +68,7 @@ def fit(df: pd.DataFrame, holidays: pd.DataFrame):
     return m
 
 
-def predict_horizons(m, last_ds: pd.Timestamp, holiday_names: dict[str, tuple[str, str]]) -> dict[int, HorizonResult]:
+def predict_horizons(m, last_ds: pd.Timestamp, holiday_names: dict[str, tuple[str, str, str]]) -> dict[int, HorizonResult]:
     hmax = max(HORIZONS)
     future = pd.DataFrame({"ds": pd.date_range(last_ds + pd.Timedelta(days=1), periods=hmax, freq="D")})
     fc = m.predict(future)
@@ -95,22 +95,24 @@ def predict_horizons(m, last_ds: pd.Timestamp, holiday_names: dict[str, tuple[st
     return out
 
 
-def _drivers(fc: pd.DataFrame, trend_ly: np.ndarray, names: dict[str, tuple[str, str]]) -> list[dict]:
+def _drivers(fc: pd.DataFrame, trend_ly: np.ndarray, names: dict[str, tuple[str, str, str]]) -> list[dict]:
     w = fc["trend"].to_numpy()
     drivers = []
     # Holidays: each holiday column is a multiplicative fraction of trend.
-    for key, (ru, en) in names.items():
+    for key, (ru, en, vi) in names.items():
         if key in fc and np.abs(fc[key]).max() > 1e-4:
             pct = float(np.average(fc[key], weights=w) * 100)
-            drivers.append({"key": f"holiday:{key}", "kind": "holiday", "pct": pct, "label_ru": ru, "label_en": en})
+            drivers.append({"key": f"holiday:{key}", "kind": "holiday", "pct": pct, "label_ru": ru, "label_en": en, "label_vi": vi})
     if "yearly" in fc:
         pct = float(np.average(fc["yearly"], weights=w) * 100)
         drivers.append({"key": "season", "kind": "season", "pct": pct,
                         "label_ru": "Сезонность" + (" — высокий сезон" if pct > 0 else " — низкий сезон"),
-                        "label_en": "Seasonality" + (" — high season" if pct > 0 else " — low season")})
+                        "label_en": "Seasonality" + (" — high season" if pct > 0 else " — low season"),
+                        "label_vi": "Mùa vụ" + (" — mùa cao điểm" if pct > 0 else " — mùa thấp điểm")})
     tr = float((w.sum() / max(trend_ly.sum(), 1e-9) - 1) * 100)
     drivers.append({"key": "trend", "kind": "trend", "pct": tr,
-                    "label_ru": "Долгосрочный тренд к прошлому году", "label_en": "Long-term trend vs last year"})
+                    "label_ru": "Долгосрочный тренд к прошлому году", "label_en": "Long-term trend vs last year",
+                    "label_vi": "Xu hướng dài hạn so với năm trước"})
     drivers.sort(key=lambda d: -abs(d["pct"]))
     return drivers[:3]
 

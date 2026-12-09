@@ -96,11 +96,26 @@ def daterange(a: date, b: date):
         d += timedelta(days=1)
 
 
-COUNTRY_NAMES = {
-    "VN": ("Вьетнам (внутренние)", "Vietnam (domestic)"), "CN": ("Китай", "China"), "KR": ("Южная Корея", "South Korea"),
-    "RU": ("Россия", "Russia"), "KZ": ("Казахстан", "Kazakhstan"), "JP": ("Япония", "Japan"), "TW": ("Тайвань", "Taiwan"),
-    "TH": ("Таиланд", "Thailand"), "SG": ("Сингапур", "Singapore"), "MY": ("Малайзия", "Malaysia"),
-    "IN": ("Индия", "India"), "US": ("США", "USA"), "AU": ("Австралия", "Australia"), "HK": ("Гонконг", "Hong Kong"),
-    "QA": ("Катар", "Qatar"), "AE": ("ОАЭ", "UAE"), "FR": ("Франция", "France"), "DE": ("Германия", "Germany"),
-    "KH": ("Камбоджа", "Cambodia"), "PH": ("Филиппины", "Philippines"),
+COUNTRY_NAMES = {  # code: (ru, en, vi)
+    "VN": ("Вьетнам (внутренние)", "Vietnam (domestic)", "Việt Nam (nội địa)"), "CN": ("Китай", "China", "Trung Quốc"),
+    "KR": ("Южная Корея", "South Korea", "Hàn Quốc"), "RU": ("Россия", "Russia", "Nga"), "KZ": ("Казахстан", "Kazakhstan", "Kazakhstan"),
+    "JP": ("Япония", "Japan", "Nhật Bản"), "TW": ("Тайвань", "Taiwan", "Đài Loan"), "TH": ("Таиланд", "Thailand", "Thái Lan"),
+    "SG": ("Сингапур", "Singapore", "Singapore"), "MY": ("Малайзия", "Malaysia", "Malaysia"), "IN": ("Индия", "India", "Ấn Độ"),
+    "US": ("США", "USA", "Hoa Kỳ"), "AU": ("Австралия", "Australia", "Úc"), "HK": ("Гонконг", "Hong Kong", "Hồng Kông"),
+    "QA": ("Катар", "Qatar", "Qatar"), "AE": ("ОАЭ", "UAE", "UAE"), "FR": ("Франция", "France", "Pháp"),
+    "DE": ("Германия", "Germany", "Đức"), "KH": ("Камбоджа", "Cambodia", "Campuchia"), "PH": ("Филиппины", "Philippines", "Philippines"),
+}
+
+
+def country_name(code: str) -> dict[str, str]:
+    ru, en, vi = COUNTRY_NAMES.get(code, (code, code, code))
+    return {"ru": ru, "en": en, "vi": vi}
+
+
+# Vietnamese names of the holiday keys stored in the `holiday` table (ru/en live in the table itself).
+HOLIDAY_VI = {
+    "tet": "Tết Nguyên đán", "hung_kings": "Giỗ Tổ Hùng Vương", "new_year": "Tết Dương lịch",
+    "reunification": "Kỳ nghỉ 30/4–1/5", "national_day": "Quốc khánh 2/9", "xmas": "Giáng sinh và mùa lễ hội cuối năm",
+    "local_diff": "Lễ hội Pháo hoa Quốc tế Đà Nẵng (DIFF)", "local_sea": "Festival Biển Nha Trang",
+    "local_hue": "Festival Huế", "local_flower": "Festival Hoa Đà Lạt",
 }

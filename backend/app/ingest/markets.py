@@ -14,17 +14,37 @@ from datetime import date
 
 MARKETS = {
     # code: ru, en, currency, weather points (name, lat, lon, weight), search engine, flight origin codes
-    "RU": dict(ru_gen="России", ru="Россия", en="Russia", ccy="RUB", wx=[("Москва", 55.75, 37.62, .45), ("Екатеринбург", 56.84, 60.61, .2),
+    "RU": dict(vi="Nga", ru_gen="России", ru="Россия", en="Russia", ccy="RUB", wx=[("Москва", 55.75, 37.62, .45), ("Екатеринбург", 56.84, 60.61, .2),
                ("Новосибирск", 55.03, 82.92, .2), ("Владивосток", 43.12, 131.89, .15)], search="ru", origins=["RU"]),
-    "KR": dict(ru_gen="Южной Кореи", ru="Южная Корея", en="South Korea", ccy="KRW", wx=[("Сеул", 37.57, 126.98, .75), ("Пусан", 35.18, 129.08, .25)],
+    "KR": dict(vi="Hàn Quốc", ru_gen="Южной Кореи", ru="Южная Корея", en="South Korea", ccy="KRW", wx=[("Сеул", 37.57, 126.98, .75), ("Пусан", 35.18, 129.08, .25)],
                search="ko", origins=["KR"]),
-    "CN": dict(ru_gen="Китая", ru="Китай", en="China", ccy="CNY", wx=[("Пекин", 39.90, 116.40, .35), ("Шанхай", 31.23, 121.47, .35), ("Гуанчжоу", 23.13, 113.26, .3)],
+    "CN": dict(vi="Trung Quốc", ru_gen="Китая", ru="Китай", en="China", ccy="CNY", wx=[("Пекин", 39.90, 116.40, .35), ("Шанхай", 31.23, 121.47, .35), ("Гуанчжоу", 23.13, 113.26, .3)],
                search="zh", origins=["CN", "HK"]),
-    "KZ": dict(ru_gen="Казахстана", ru="Казахстан", en="Kazakhstan", ccy="KZT", wx=[("Алматы", 43.24, 76.89, .6), ("Астана", 51.17, 71.43, .4)],
+    "KZ": dict(vi="Kazakhstan", ru_gen="Казахстана", ru="Казахстан", en="Kazakhstan", ccy="KZT", wx=[("Алматы", 43.24, 76.89, .6), ("Астана", 51.17, 71.43, .4)],
                search="ru", origins=["KZ"]),
-    "JP": dict(ru_gen="Японии", ru="Япония", en="Japan", ccy="JPY", wx=[("Токио", 35.68, 139.69, .7), ("Осака", 34.69, 135.50, .3)], search="ja", origins=["JP"]),
-    "TW": dict(ru_gen="Тайваня", ru="Тайвань", en="Taiwan", ccy="TWD", wx=[("Тайбэй", 25.03, 121.57, 1.0)], search="zh", origins=["TW"]),
+    "JP": dict(vi="Nhật Bản", ru_gen="Японии", ru="Япония", en="Japan", ccy="JPY", wx=[("Токио", 35.68, 139.69, .7), ("Осака", 34.69, 135.50, .3)], search="ja", origins=["JP"]),
+    "TW": dict(vi="Đài Loan", ru_gen="Тайваня", ru="Тайвань", en="Taiwan", ccy="TWD", wx=[("Тайбэй", 25.03, 121.57, 1.0)], search="zh", origins=["TW"]),
 }
+
+# Weather points in every UI language (the tuples above keep the Russian name as the key)
+PLACE_NAMES = {
+    "Москва": ("Moscow", "Moskva"), "Екатеринбург": ("Yekaterinburg", "Yekaterinburg"), "Новосибирск": ("Novosibirsk", "Novosibirsk"),
+    "Владивосток": ("Vladivostok", "Vladivostok"), "Сеул": ("Seoul", "Seoul"), "Пусан": ("Busan", "Busan"),
+    "Пекин": ("Beijing", "Bắc Kinh"), "Шанхай": ("Shanghai", "Thượng Hải"), "Гуанчжоу": ("Guangzhou", "Quảng Châu"),
+    "Алматы": ("Almaty", "Almaty"), "Астана": ("Astana", "Astana"), "Токио": ("Tokyo", "Tokyo"), "Осака": ("Osaka", "Osaka"),
+    "Тайбэй": ("Taipei", "Đài Bắc"),
+}
+
+
+def place_name(ru: str) -> dict[str, str]:
+    en, vi = PLACE_NAMES.get(ru, (ru, ru))
+    return {"ru": ru, "en": en, "vi": vi}
+
+
+def market_name(code: str) -> dict[str, str]:
+    m = MARKETS[code]
+    return {"ru": m["ru"], "en": m["en"], "vi": m["vi"]}
+
 
 # `search` = Wikipedia language edition read in that market. Shared editions (ru: RU+KZ, zh: CN+TW) are noted in the UI.
 SHARED_WIKI = {"ru": ["RU", "KZ"], "zh": ["CN", "TW"]}
