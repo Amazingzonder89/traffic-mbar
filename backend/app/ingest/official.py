@@ -330,6 +330,10 @@ def _pxweb_table(table: str = "E10.05") -> tuple[str, dict]:
 def collect_pxweb_annual() -> int:
     """Annual arrivals by nationality (E10.05) via the standard PX-Web API: GET metadata, POST a query for all values."""
     import httpx
+
+    from .reference import DISABLED
+    if "nso_annual" in DISABLED:  # switched off on purpose (see reference.DISABLED)
+        return 0
     n = 0
     with SessionLocal() as db:
         try:

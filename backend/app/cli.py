@@ -44,12 +44,16 @@ def status():
     """Health summary for the owner: when each source last worked, report age, quarantined values. No secrets."""
     from datetime import datetime, timezone
 
+    from .ingest.reference import DISABLED
     from .models import ReportCache, Source
     with SessionLocal() as db:
         now = datetime.now(timezone.utc).replace(tzinfo=None)
         print("Источники:")
         for s in db.scalars(select(Source).order_by(Source.kind, Source.id)):
             if s.id.startswith("demo") or s.id.endswith("_ytd"):
+                continue
+            if s.id in DISABLED:
+                print(f"  выкл    {s.name} — {DISABLED[s.id]}")
                 continue
             ok = s.last_success_at
             err = s.last_error_at and (not ok or s.last_error_at > ok)

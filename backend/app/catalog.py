@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 
 from .ingest.official import PROVINCE_FEEDS
+from .ingest.reference import DISABLED
 from .ingest.rss import FEEDS
 from .models import City, NewsEvent, Source
 
@@ -111,8 +112,9 @@ def sources_page(db, days: int = 120) -> dict:
     for s in db.scalars(select(Source)).all():
         if s.id.endswith("_ytd"):
             continue  # helper rows of the same publication
-        err = bool(s.last_error_at and (not s.last_success_at or s.last_error_at > s.last_success_at))
-        rows.append({"id": s.id, "name": s.name, "kind": s.kind, "demo": s.is_demo, **describe(s.id),
+        off = DISABLED.get(s.id)
+        err = not off and bool(s.last_error_at and (not s.last_success_at or s.last_error_at > s.last_success_at))
+        rows.append({"id": s.id, "name": s.name, "kind": s.kind, "demo": s.is_demo, **describe(s.id), "disabled": off,
                      "group": (CATALOG.get(s.id) or {}).get("group") or s.kind,
                      "updated_at": s.last_success_at.isoformat() + "Z" if s.last_success_at else None,
                      "error": err, "connected": bool(s.last_success_at) or s.is_demo})

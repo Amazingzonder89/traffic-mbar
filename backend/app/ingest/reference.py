@@ -41,6 +41,11 @@ SOURCES = [
     ("demo_market", "Демо: прибытия по странам", "stats"),
 ]
 
+# Sources switched off on purpose: not collected, shown as «выкл» instead of «ОШИБКА».
+# pxweb.nso.gov.vn/pxweb/api/* redirects to ErrorGeneral.aspx since Dec 2026 — the API is gone.
+# Annual by-country numbers still come from the monthly NSO reports (nso_auto).
+DISABLED = {"nso_annual": "NSO закрыл PX-Web API; годовые цифры по странам идут из ежемесячных отчётов"}
+
 # Lunar holidays, Gregorian dates (verified calendar).
 TET = {2019: "2019-02-05", 2020: "2020-01-25", 2021: "2021-02-12", 2022: "2022-02-01", 2023: "2023-01-22",
        2024: "2024-02-10", 2025: "2025-01-29", 2026: "2026-02-17", 2027: "2027-02-06", 2028: "2028-01-26"}
