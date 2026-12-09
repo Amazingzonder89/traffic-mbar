@@ -307,15 +307,21 @@ def fetch_gdelt(days: int = 90) -> int:
     def job(db):
         n = got = 0
         busy: list[str] = []
+        stop = False
         for m, fips in GDELT_SOURCE.items():
             q = f'(vietnam OR "nha trang" OR "phu quoc" OR "da nang") sourcecountry:{fips}'
+            if stop:  # GDELT said «too many requests»: leave the rest for the next run, do not hold the job up
+                busy.append(m)
+                continue
             try:
+                # one retry only: GDELT throttles for many minutes, waiting here would block the whole daily job
                 r = http.get("https://api.gdeltproject.org/api/v2/doc/doc",
                              {"query": q, "mode": "TimelineTone", "format": "json", "timespan": f"{days}d", "timelinesmooth": 7},
-                             ttl=12 * 3600, timeout=60, retries=6)
-            except http.SourceBusy as e:  # GDELT rate-limits hard; the next run picks it up
-                log.warning("gdelt %s throttled: %s", m, e)
+                             ttl=12 * 3600, timeout=60, retries=1)
+            except http.SourceBusy as e:
+                log.warning("gdelt %s throttled, rest left for the next run: %s", m, e)
                 busy.append(m)
+                stop = True
                 continue
             except Exception as e:  # noqa: BLE001
                 log.warning("gdelt %s failed: %s", m, e)

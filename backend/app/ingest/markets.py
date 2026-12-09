@@ -34,7 +34,7 @@ DEST_EN_TITLE = {"CXR": "Nha Trang", "PQC": "Phú Quốc", "DAD": "Da Nang", "SG
 # Fallback titles if langlinks are unreachable (display + first run)
 SEARCH_TERMS = {
     "ru": {"CXR": "Нячанг", "PQC": "Фукуок", "DAD": "Дананг", "SGN": "Хошимин", "HAN": "Ханой", "VN": "Вьетнам",
-           "HUI": "Хюэ", "DLI": "Далат", "HPH": "Хайфон", "VDO": "Халонг", "UIH": "Куиньон"},
+           "HUI": "Хюэ", "DLI": "Далат", "HPH": "Хайфон", "VDO": "Халонг", "UIH": "Куинён"},
     "ko": {"CXR": "나짱", "PQC": "푸꾸옥섬", "DAD": "다낭", "SGN": "호찌민시", "HAN": "하노이", "VN": "베트남",
            "HUI": "후에", "DLI": "달랏", "HPH": "하이퐁", "VDO": "하롱시", "UIH": "꾸이년"},
     "zh": {"CXR": "芽莊市", "PQC": "富國島", "DAD": "峴港市", "SGN": "胡志明市", "HAN": "河內市", "VN": "越南",
