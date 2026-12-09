@@ -9,6 +9,7 @@ BLOCK="# >>> traffic.mbar.vn (Asia/Ho_Chi_Minh)
 CRON_TZ=Asia/Ho_Chi_Minh
 */30 * * * * $RUN rss >> $LOG 2>&1
 20 */6 * * * $RUN provinces >> $LOG 2>&1
+5 0,12 * * * $RUN flights >> $LOG 2>&1
 40 3 * * * $RUN daily >> $LOG 2>&1 && $PY -m app.cli export $APP/frontend/data >> $LOG 2>&1
 10 6 * * * $RUN official >> $LOG 2>&1
 0 4 * * 1 tail -n 5000 $LOG > $LOG.tmp && mv $LOG.tmp $LOG

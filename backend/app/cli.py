@@ -136,6 +136,16 @@ if __name__ == "__main__":
         logging.info("nso: posts=%s saved=%s quarantined=%s", res["posts"], res["saved"], len(res["rejected"]))
         official.collect_pxweb_annual()
         rebuild_all()
+    elif cmd == "flights":  # AeroDataBox free plan: last 12 h of arrivals per airport; cron runs it at 00:05 and 12:05
+        from .config import get_settings
+        from .ingest import aerodatabox
+
+        if not get_settings().aerodatabox_key:
+            print("AeroDataBox: ключ не задан (AERODATABOX_KEY в /srv/traffic/.env) — пропуск")
+        else:
+            for iata in [a.strip() for a in get_settings().aerodatabox_airports.split(",") if a.strip()]:
+                print(f"{iata}: {aerodatabox.run(iata, hours_back=12)} строк")
+            print(f"израсходовано за месяц: {aerodatabox.units_used()} из {get_settings().aerodatabox_monthly_units} единиц")
     elif cmd == "status":
         status()
     elif cmd == "official":
